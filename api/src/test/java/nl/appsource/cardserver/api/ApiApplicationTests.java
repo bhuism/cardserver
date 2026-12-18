@@ -6,7 +6,7 @@ import nl.appsource.cardserver.couchbase.repository.FeedbackRepository;
 import nl.appsource.cardserver.couchbase.repository.GameRepository;
 import nl.appsource.cardserver.couchbase.repository.SseSessionRepository;
 import nl.appsource.cardserver.couchbase.repository.UserRepository;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import nl.appsource.cardserver.openapi.service.SseEventSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,7 +42,7 @@ class ApiApplicationTests {
     private SseEventSender sseEventSender;
 
     @MockitoBean
-    private KafkaSender kafkaSender;
+    private RedisSender redisSender;
 
     @Test
     void contextLoads() {

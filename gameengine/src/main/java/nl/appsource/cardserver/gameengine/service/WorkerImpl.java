@@ -11,8 +11,8 @@ import nl.appsource.cardserver.couchbase.repository.UserRepository;
 import nl.appsource.cardserver.couchbase.utils.GameEngineImpl;
 import nl.appsource.cardserver.gameengine.GameEngineRwImpl;
 import nl.appsource.cardserver.model.Game;
-import nl.appsource.cardserver.openapi.config.KafkaTopics;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.config.RedisTopics;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import nl.appsource.cardserver.openapi.service.SseEventSender;
 import nl.appsource.generated.openapi.model.GameEvent;
 import nl.appsource.generated.openapi.model.MessageEvent;
@@ -67,7 +67,7 @@ public class WorkerImpl implements Worker {
 
     private final BoomToOpenApiConverter boomToOpenApiConverter;
 
-    private final KafkaSender kafkaSender;
+    private final RedisSender redisSender;
 
     private final SseEventSender sseEventSender;
 
@@ -100,7 +100,7 @@ public class WorkerImpl implements Worker {
                 .map(game -> new GameEngineRwImpl(null, game, noOpuserMessenger))
                 .flatMap(GameEngineRwImpl::rotateTrump)
                 .flatMap(gameRepository::save)
-                .doOnNext((game) -> kafkaSender.send(KafkaTopics.GAME_CHANGES, jsonMapper.writeValueAsString(game)))
+                .doOnNext((game) -> redisSender.send(RedisTopics.GAME_CHANGES, jsonMapper.writeValueAsString(game)))
                 .delayUntil((game) -> sseEventSender.updateGame(gameToOpenApiConverter.convert(game)))
                 .retryWhen(reactor.util.retry.Retry.backoff(10, Duration.ofSeconds(2))
                     .doBeforeRetry(retrySignal -> log.warn("Retrying initial game rotation due to error: {}", retrySignal.failure().getMessage())))
@@ -163,7 +163,7 @@ public class WorkerImpl implements Worker {
                             final GameEngineRwImpl.UserMessenger userMessenger = new GameEngineRwImpl.UserMessenger() {
                                 @Override
                                 public Mono<Void> sendUserMessage(final String message) {
-                                    kafkaSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(gameEvent.getUserId())
+                                    redisSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(gameEvent.getUserId())
                                         .message(message)
                                         .variant(UserMessage.VariantEnum.INFO)), Set.of(gameEvent.getUserId())));
                                     return Mono.empty();
@@ -171,7 +171,7 @@ public class WorkerImpl implements Worker {
 
                                 @Override
                                 public Mono<Void> sendGameMessage(final String message) {
-                                    kafkaSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(gameEvent.getUserId())
+                                    redisSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(gameEvent.getUserId())
                                         .message(message)
                                         .variant(UserMessage.VariantEnum.INFO)), new HashSet<>(game.getPlayers())));
                                     return Mono.empty();
@@ -195,7 +195,7 @@ public class WorkerImpl implements Worker {
                         })
                         .flatMap(updatedGame -> gameRepository.updateLocked(updatedGame.getId(), updatedGame, cas)
                             .then(Mono.just(updatedGame)))
-                        .doOnNext(updatedGame -> kafkaSender.send(KafkaTopics.GAME_CHANGES, jsonMapper.writeValueAsString(updatedGame)))
+                        .doOnNext(updatedGame -> redisSender.send(RedisTopics.GAME_CHANGES, jsonMapper.writeValueAsString(updatedGame)))
                         .delayUntil(updatedGame -> sseEventSender.updateGame(gameToOpenApiConverter.convert(updatedGame)))
                         .flatMap(updatedGame -> {
                             if (updatedGame.getBoomId() != null) {
@@ -232,7 +232,7 @@ public class WorkerImpl implements Worker {
                 if (gameEvent.getUserId() != null) {
                     final String message = throwable.getClass()
                         .getName() + ":" + throwable.getMessage();
-                    kafkaSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(gameEvent.getUserId())
+                    redisSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(gameEvent.getUserId())
                         .message(message)
                         .variant(UserMessage.VariantEnum.ERROR)), Set.of(gameEvent.getUserId())));
                 }
@@ -274,7 +274,7 @@ public class WorkerImpl implements Worker {
                     .collectList()
                     .flatMap(verzaakteSpelers -> {
                         if (verzaakteSpelers.isEmpty()) {
-                            kafkaSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(userId)
+                            redisSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(userId)
                                 .message("Er is niet verzaakt in slag " + laatsteCompleteSlag)
                                 .variant(UserMessage.VariantEnum.INFO)), Set.of(userId)));
                             return Mono.empty();
@@ -284,7 +284,7 @@ public class WorkerImpl implements Worker {
                                         .getPlayers()
                                         .get(playerNr))
                                     .flatMap(player -> {
-                                        kafkaSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(userId)
+                                        redisSender.sendSse(messageEvent(new MessageEvent().message(new UserMessage().userId(userId)
                                             .message("Er is verzaakt in slag " + laatsteCompleteSlag + " door " + player.getDisplayName())
                                             .variant(UserMessage.VariantEnum.ERROR)), Set.of(userId)));
                                         return Mono.empty();

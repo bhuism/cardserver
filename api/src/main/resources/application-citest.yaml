@@ -4,6 +4,10 @@ spring:
       resourceserver:
         jwt:
           jwk-set-uri: https://auth.impl.nl/realms/klaversjassen/protocol/openid-connect/certs
+management:
+  health:
+    redis:
+      enabled: false
 logging:
   level:
     ROOT: info

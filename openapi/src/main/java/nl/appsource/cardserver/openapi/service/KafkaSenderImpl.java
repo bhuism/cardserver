@@ -1,38 +1,13 @@
 package nl.appsource.cardserver.openapi.service;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import nl.appsource.cardserver.openapi.MyServerSentEvent;
-import nl.appsource.cardserver.openapi.config.KafkaTopics;
-import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-import static nl.appsource.cardserver.openapi.config.KafkaTopics.GAME_EVENTS_TOPIC;
+@Deprecated
+public class KafkaSenderImpl extends RedisSenderImpl {
 
-@Slf4j
-@RequiredArgsConstructor
-public class KafkaSenderImpl implements KafkaSender {
-
-    private final KafkaTemplate<String, String> kafkaTemplate;
-
-    private final JsonMapper jsonMapper;
-
-    @Override
-    public void send(final String topic, final String message) {
-
-        kafkaTemplate.send(topic, message).whenComplete((result, exception) -> {
-            if (exception != null) {
-                log.error("Failed to send message to topic: {}", GAME_EVENTS_TOPIC, exception);
-            } /* else {
-                log.debug("Message sent successfully. Topic: {}",
-                    result.getRecordMetadata().topic());
-            } */
-        });
+    public KafkaSenderImpl(final ReactiveStringRedisTemplate reactiveStringRedisTemplate, final JsonMapper jsonMapper) {
+        super(reactiveStringRedisTemplate, jsonMapper);
     }
 
-
-    @Override
-    public void sendSse(final MyServerSentEvent<?> message) {
-        send(KafkaTopics.SSE_TOPIC, jsonMapper.writeValueAsString(message));
-    }
 }

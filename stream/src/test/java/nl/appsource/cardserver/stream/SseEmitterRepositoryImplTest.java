@@ -9,7 +9,7 @@ import nl.appsource.cardserver.couchbase.repository.SseSessionRepository;
 import nl.appsource.cardserver.couchbase.repository.UserRepository;
 import nl.appsource.cardserver.model.User;
 import nl.appsource.cardserver.openapi.service.SseEventSender;
-import nl.appsource.cardserver.stream.service.KafkaEventListener;
+import nl.appsource.cardserver.stream.service.RedisEventListener;
 import nl.appsource.cardserver.stream.service.SseEmitterRepository;
 import nl.appsource.cardserver.stream.service.SseEmitterRepositoryImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +61,7 @@ public class SseEmitterRepositoryImplTest {
     private SseEventSender sseEventSender;
 
     @Mock
-    private KafkaEventListener kafkaEventListener;
+    private RedisEventListener redisEventListener;
 
     @Mock
     private ReactiveCouchbaseTemplate reactiveCouchbaseTemplate;
@@ -81,7 +81,7 @@ public class SseEmitterRepositoryImplTest {
             boomToOpenApiConverter,
             gameRepository,
             boomRepository,
-            kafkaEventListener,
+            redisEventListener,
             userToOpenApiConverter,
             sseSessionRepository,
             reactiveCouchbaseTemplate
@@ -97,7 +97,7 @@ public class SseEmitterRepositoryImplTest {
         when(userRepository.getOnlineFriends(anyString())).thenReturn(Flux.empty());
         when(sseSessionRepository.save(any())).thenReturn(Mono.empty());
         when(sseSessionRepository.deleteById(anyString())).thenReturn(Mono.empty());
-        when(kafkaEventListener.kafkaStreams()).thenReturn(Mono.empty());
+        when(redisEventListener.redisStreams()).thenReturn(Mono.empty());
 //        when(sseEventSender.sendOnlineListToFriendsOf(anyString())).thenReturn(Mono.empty());
 
         Flux<ServerSentEvent<?>> result = sseEmitterRepository.subscribe("userId", "127.0.0.1", "userAgent");
@@ -118,7 +118,7 @@ public class SseEmitterRepositoryImplTest {
         when(userRepository.getOnlineFriends(anyString())).thenReturn(Flux.empty());
         when(sseSessionRepository.save(any())).thenReturn(Mono.empty());
         when(sseSessionRepository.deleteById(anyString())).thenReturn(Mono.empty());
-        when(kafkaEventListener.kafkaStreams()).thenReturn(Flux.empty());
+        when(redisEventListener.redisStreams()).thenReturn(Flux.empty());
         //when(sseEventSender.sendOnlineListToFriendsOf(anyString())).thenReturn(Mono.empty());
 
         // Mock some data in initCache

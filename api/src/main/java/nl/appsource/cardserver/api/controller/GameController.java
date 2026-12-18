@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.api.service.GameService;
 import nl.appsource.cardserver.converters.service.GameToOpenApiConverter;
 import nl.appsource.cardserver.couchbase.repository.UserRepository;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import nl.appsource.generated.openapi.model.CreateGame;
 import nl.appsource.generated.openapi.model.Game;
 import nl.appsource.generated.openapi.model.GameEvent;
@@ -18,7 +18,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
-import static nl.appsource.cardserver.openapi.config.KafkaTopics.GAME_EVENTS_TOPIC;
+import static nl.appsource.cardserver.openapi.config.RedisTopics.GAME_EVENTS_TOPIC;
 
 @Slf4j
 @RestController
@@ -28,7 +28,7 @@ public class GameController extends AbstractBaseController implements GamesApi, 
     private final GameService gameService;
     private final GameToOpenApiConverter gameToOpenApiConverter;
     private final UserRepository userRepository;
-    private final KafkaSender kafkaSender;
+    private final RedisSender redisSender;
     private final JsonMapper jsonMapper;
 
     @Override
@@ -93,7 +93,7 @@ public class GameController extends AbstractBaseController implements GamesApi, 
                         gameEvent.setGameId(gameId);
                         gameEvent.setUserId(userId);
 
-                        kafkaSender.send(GAME_EVENTS_TOPIC, jsonMapper.writeValueAsString(gameEvent));
+                        redisSender.send(GAME_EVENTS_TOPIC, jsonMapper.writeValueAsString(gameEvent));
                     })
                     .thenReturn(ResponseEntity.ok().<Void>build())
             )

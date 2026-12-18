@@ -9,7 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.couchbase.repository.SseSessionRepository;
 import nl.appsource.cardserver.model.SseSession;
 import nl.appsource.cardserver.openapi.MyServerSentEvent;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import nl.appsource.generated.openapi.model.PingPongSchema;
 import org.openapitools.api.PingApi;
 import org.openapitools.api.PongApi;
@@ -35,7 +35,7 @@ import static java.lang.System.currentTimeMillis;
 @RequiredArgsConstructor
 public class PingPongController extends AbstractBaseController implements V1Api, PingApi, PongApi {
 
-    private final KafkaSender kafkaSender;
+    private final RedisSender redisSender;
 
     private final SseSessionRepository sseSessionRepository;
 
@@ -57,7 +57,7 @@ public class PingPongController extends AbstractBaseController implements V1Api,
     public Mono<ResponseEntity<Void>> ping(final Mono<PingPongSchema> pingPongSchema, final ServerWebExchange exchange) {
 //        log.info("{} ping() ", exchange.getRequest().getRemoteAddress());
         return getUserId(exchange)
-            .doOnNext(userId -> kafkaSender.sendSse(new MyServerSentEvent<Void>("pong", Set.of(userId))))
+            .doOnNext(userId -> redisSender.sendSse(new MyServerSentEvent<Void>("pong", Set.of(userId))))
             .flatMap(userId -> pingPongSchema.map(PingPongSchema::getAppIdentifier)
                 .flatMap(appIdentifier -> sseSessionRepository.existsById(appIdentifier).flatMap(exists -> {
                         if (!exists) {

@@ -2,11 +2,11 @@ package nl.appsource.cardserver.aiplayer.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import nl.appsource.cardserver.aiplayer.config.KafkaEventListener;
+import nl.appsource.cardserver.aiplayer.config.RedisEventListener;
 import nl.appsource.cardserver.couchbase.repository.GameRepository;
 import nl.appsource.cardserver.couchbase.utils.GameEngineImpl;
 import nl.appsource.cardserver.model.Card;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import nl.appsource.generated.openapi.model.GameEvent;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static nl.appsource.cardserver.converters.service.GameToOpenApiConverter.convertCard;
-import static nl.appsource.cardserver.openapi.config.KafkaTopics.GAME_EVENTS_TOPIC;
+import static nl.appsource.cardserver.openapi.config.RedisTopics.GAME_EVENTS_TOPIC;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -29,19 +29,19 @@ public class AiWorkerImpl implements AiWorker {
 
     private final GameRepository gameRepository;
 
-    private final KafkaSender kafkaSender;
+    private final RedisSender redisSender;
 
     private final JsonMapper jsonMapper;
 
-    private final KafkaEventListener kafkaEventListener;
+    private final RedisEventListener redisEventListener;
 
     @EventListener(ApplicationReadyEvent.class)
     public void init() {
 
         log.info("init()");
 
-        kafkaEventListener.getQueue().asFlux()
-//            .doOnNext((message) -> log.info("Kafka message received: {}", message))
+        redisEventListener.getQueue().asFlux()
+//            .doOnNext((message) -> log.info("Redis message received: {}", message))
             .flatMap(gameEngine -> {
                 if (gameEngine.isAiSay()) {
                     final String aiSayPlayer = gameEngine.getGame().getPlayers().get(gameEngine.calcWhoSay());
@@ -100,7 +100,7 @@ public class AiWorkerImpl implements AiWorker {
                         .say(say)
                         .executionTime(System.currentTimeMillis() + 1000 + ThreadLocalRandom.current().nextLong(1000));
 
-                    kafkaSender.send(GAME_EVENTS_TOPIC, jsonMapper.writeValueAsString(gameEvent));
+                    redisSender.send(GAME_EVENTS_TOPIC, jsonMapper.writeValueAsString(gameEvent));
 
                     return Mono.empty();
                 } else {
@@ -149,7 +149,7 @@ public class AiWorkerImpl implements AiWorker {
                         .card(convertCard(card))
                         .executionTime(System.currentTimeMillis() + firstCardOfTheGameExtraTime + lastCardInTrickExtraTime + 1000 + ThreadLocalRandom.current().nextLong(1000));
 
-                    kafkaSender.send(GAME_EVENTS_TOPIC, jsonMapper.writeValueAsString(gameEvent));
+                    redisSender.send(GAME_EVENTS_TOPIC, jsonMapper.writeValueAsString(gameEvent));
 
                     return Mono.empty();
 

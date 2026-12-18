@@ -56,7 +56,7 @@ public class SseEmitterRepositoryImpl implements SseEmitterRepository {
 
     private static final String HOSTNAME;
 
-    private final KafkaEventListener kafkaEventListener;
+    private final RedisEventListener redisEventListener;
 
     private final UserToOpenApiConverter userToOpenApiConverter;
 
@@ -141,7 +141,7 @@ public class SseEmitterRepositoryImpl implements SseEmitterRepository {
         final Flux<MyServerSentEvent<?>> asyncCache = Flux.defer(() -> initCache(userId))
             .subscribeOn(Schedulers.boundedElastic());
 
-        return concat(just(hello(appIdentifier)), just(ping(0)), Flux.merge(pingSink, asyncCache, kafkaEventListener.kafkaStreams()))
+        return concat(just(hello(appIdentifier)), just(ping(0)), Flux.merge(pingSink, asyncCache, redisEventListener.redisStreams()))
             .delaySubscription(Duration.ofMillis(250))
             .onBackpressureBuffer(1024, BufferOverflowStrategy.DROP_OLDEST)
             .doFinally(signalType -> {

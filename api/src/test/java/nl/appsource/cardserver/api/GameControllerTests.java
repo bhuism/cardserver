@@ -15,7 +15,7 @@ import nl.appsource.cardserver.model.Game;
 import nl.appsource.cardserver.model.GameVariant;
 import nl.appsource.cardserver.model.Suit;
 import nl.appsource.cardserver.model.User;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,7 +83,7 @@ public class GameControllerTests {
     private org.springframework.context.ApplicationContext context;
 
     @MockitoBean
-    private KafkaSender kafkaSender;
+    private RedisSender redisSender;
 
     @BeforeEach
     void setUp() {

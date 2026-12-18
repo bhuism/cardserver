@@ -20,49 +20,49 @@ import static nl.appsource.cardserver.openapi.MyServerSentEvent.onlineList;
 @RequiredArgsConstructor
 public class SseEventSenderImpl implements SseEventSender {
 
-    private final KafkaSender kafkaSender;
+    private final RedisSender redisSender;
 
     @Override
     public Mono<Void> sendUserIdMessage(final String to, final String from, final String message, final UserMessage.VariantEnum variant) {
         final MessageEvent messageEvent = new MessageEvent().message(new UserMessage().userId(from).message(message).variant(variant));
-        kafkaSender.sendSse(messageEvent(messageEvent, Set.of(to)));
+        redisSender.sendSse(messageEvent(messageEvent, Set.of(to)));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> sendUserIdsMessage(final Set<String> to, final String from, final String message, final UserMessage.VariantEnum variant) {
         final MessageEvent messageEvent = new MessageEvent().message(new UserMessage().userId(from).message(message).variant(variant));
-        kafkaSender.sendSse(messageEvent(messageEvent, to));
+        redisSender.sendSse(messageEvent(messageEvent, to));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> boomsChanged(final Set<String> userId) {
-        kafkaSender.sendSse(updateBooms(userId));
+        redisSender.sendSse(updateBooms(userId));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> gamesChanged(final Set<String> userIds) {
-        kafkaSender.sendSse(updateGames(userIds));
+        redisSender.sendSse(updateGames(userIds));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> friendsChanged(final Set<String> userIds) {
-        kafkaSender.sendSse(updateFriends(userIds));
+        redisSender.sendSse(updateFriends(userIds));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> updateGame(final Game game) {
-        kafkaSender.sendSse(MyServerSentEvent.updateGame(game));
+        redisSender.sendSse(MyServerSentEvent.updateGame(game));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> updateBoom(final Boom boom) {
-        kafkaSender.sendSse(MyServerSentEvent.updateBoom(boom));
+        redisSender.sendSse(MyServerSentEvent.updateBoom(boom));
         return Mono.empty();
     }
 
@@ -72,14 +72,14 @@ public class SseEventSenderImpl implements SseEventSender {
 //        final Flux<String> topics = Flux.fromIterable(game.getPlayers()).filter(userId -> !isAiPlayer(userId) && !userId.equals(game.getCreator()));
         final NewGameEvent newGameEvent = new NewGameEvent().creator(game.getCreator()).gameId(game.getId());
 
-        kafkaSender.sendSse(newGame(newGameEvent, new HashSet<>(game.getPlayers())));
+        redisSender.sendSse(newGame(newGameEvent, new HashSet<>(game.getPlayers())));
         return Mono.empty();
     }
 
     @Override
     public Mono<Void> sendOnlineListTo(final String userId, final Flux<String> onlineListFlux) {
         return onlineListFlux.collectList().map(onlineList -> new OnlineListEvent().onlineList(onlineList))
-            .doOnNext(onlineListEvent1 -> kafkaSender.sendSse(onlineList(onlineListEvent1, Set.of(userId))))
+            .doOnNext(onlineListEvent1 -> redisSender.sendSse(onlineList(onlineListEvent1, Set.of(userId))))
             .then();
     }
 

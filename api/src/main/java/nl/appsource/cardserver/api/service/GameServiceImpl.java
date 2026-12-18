@@ -11,8 +11,8 @@ import nl.appsource.cardserver.model.Card;
 import nl.appsource.cardserver.model.Game;
 import nl.appsource.cardserver.model.GameVariant;
 import nl.appsource.cardserver.model.Suit;
-import nl.appsource.cardserver.openapi.config.KafkaTopics;
-import nl.appsource.cardserver.openapi.service.KafkaSender;
+import nl.appsource.cardserver.openapi.config.RedisTopics;
+import nl.appsource.cardserver.openapi.service.RedisSender;
 import nl.appsource.cardserver.openapi.service.SseEventSender;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
@@ -53,7 +53,7 @@ public class GameServiceImpl implements GameService {
 
     private final GameToOpenApiConverter gameToOpenApiConverter;
 
-    private final KafkaSender kafkaSender;
+    private final RedisSender redisSender;
 
     private final JsonMapper jsonMapper;
 
@@ -110,7 +110,7 @@ public class GameServiceImpl implements GameService {
             .flatMap((game) -> sseEventSender.gamesChanged(concat(game.getPlayers()
                     .stream(), Stream.of(game.getCreator())).collect(toSet()))
                 .then(Mono.just(game)))
-            .doOnNext((game) -> kafkaSender.send(KafkaTopics.GAME_CHANGES, jsonMapper.writeValueAsString(game)))
+            .doOnNext((game) -> redisSender.send(RedisTopics.GAME_CHANGES, jsonMapper.writeValueAsString(game)))
             .delayUntil(game -> sseEventSender.newGame(gameToOpenApiConverter.convert(game)));
 
     }
