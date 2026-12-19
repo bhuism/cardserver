@@ -1,15 +1,80 @@
 package nl.appsource.cardserver.aiplayer;
 
+import nl.appsource.cardserver.aiplayer.service.AiWorkerImpl;
+import nl.appsource.cardserver.contracts.model.AiRisc;
+import nl.appsource.cardserver.contracts.model.Card;
+import nl.appsource.cardserver.contracts.model.GameDto;
+import nl.appsource.cardserver.contracts.model.GameVariant;
+import nl.appsource.cardserver.contracts.model.Suit;
+import nl.appsource.cardserver.events.GameEventCommandCodec;
+import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.data.redis.connection.stream.MapRecord;
+import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.core.ReactiveStreamOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
-@ActiveProfiles("citest")
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 class AiPlayerApplicationTests {
 
     @Test
-    void contextLoads() {
-    }
+    @SuppressWarnings("unchecked")
+    void publishesDelayedAiSayCommandToGameEventsStream() {
+        final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
+        when(redisTemplate.opsForStream()).thenReturn(streamOps);
+        when(streamOps.add(any(MapRecord.class))).thenReturn(Mono.just(RecordId.of("1-0")));
 
+        final GameEventCommandCodec codec = new GameEventCommandCodec(JsonMapper.builder().build());
+        final AiWorkerImpl worker = new AiWorkerImpl(redisTemplate, codec);
+
+        final Map<Card, Integer> playerCard = new HashMap<>();
+        final List<Card> allCards = Arrays.asList(Card.values());
+        for (int i = 0; i < allCards.size(); i++) {
+            playerCard.put(allCards.get(i), i % 4);
+        }
+
+        final String aiPlayer = "2ab5fd69a2796c4740380cd98eb7";
+        final Instant now = Instant.now();
+        final GameDto game = new GameDto(
+            "game-1",
+            10L,
+            "human-0",
+            List.of("human-0", aiPlayer, "human-2", "human-3"),
+            0,
+            Suit.Hearts,
+            GameVariant.ROTTERDAMS,
+            AiRisc.MEDIUM,
+            null,
+            0,
+            false,
+            false,
+            Map.of(),
+            List.of(),
+            playerCard,
+            Set.of(),
+            now,
+            now
+        );
+
+        StepVerifier.create(worker.handleGameUpdate(game))
+            .verifyComplete();
+
+        verify(streamOps).add(any(MapRecord.class));
+        assert RedisStreams.GAME_EVENTS.equals("cardserver:game-events");
+    }
 }

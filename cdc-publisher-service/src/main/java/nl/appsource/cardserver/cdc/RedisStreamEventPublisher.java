@@ -1,0 +1,58 @@
+package nl.appsource.cardserver.cdc;
+
+import nl.appsource.cardserver.events.EventEnvelope;
+import nl.appsource.cardserver.events.EventEnvelopeCodec;
+import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
+import org.springframework.data.redis.connection.RedisStreamCommands;
+import org.springframework.data.redis.connection.stream.ByteBufferRecord;
+import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StreamRecords;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@Service
+public class RedisStreamEventPublisher {
+
+    private final ReactiveRedisConnectionFactory connectionFactory;
+    private final EventEnvelopeCodec envelopeCodec;
+    private final CdcProperties properties;
+
+    public RedisStreamEventPublisher(
+        final ReactiveRedisConnectionFactory connectionFactory,
+        final EventEnvelopeCodec envelopeCodec,
+        final CdcProperties properties
+    ) {
+        this.connectionFactory = connectionFactory;
+        this.envelopeCodec = envelopeCodec;
+        this.properties = properties;
+    }
+
+    public Mono<RecordId> publish(final EventEnvelope<?> envelope) {
+        final Map<String, String> stringFields = envelopeCodec.toStreamFields(envelope);
+        final Map<ByteBuffer, ByteBuffer> byteFields = new LinkedHashMap<>();
+        for (final Map.Entry<String, String> entry : stringFields.entrySet()) {
+            byteFields.put(
+                ByteBuffer.wrap(entry.getKey().getBytes(StandardCharsets.UTF_8)),
+                ByteBuffer.wrap(entry.getValue().getBytes(StandardCharsets.UTF_8))
+            );
+        }
+
+        final ByteBufferRecord record = StreamRecords.rawBuffer(byteFields)
+            .withStreamKey(ByteBuffer.wrap(properties.getStreamKey().getBytes(StandardCharsets.UTF_8)));
+
+        final RedisStreamCommands.XAddOptions options = RedisStreamCommands.XAddOptions
+            .maxlen(properties.getMaxStreamLength())
+            .approximateTrimming(true);
+
+        return Mono.usingWhen(
+            Mono.fromSupplier(connectionFactory::getReactiveConnection),
+            connection -> connection.streamCommands().xAdd(record, options),
+            connection -> Mono.fromRunnable(connection::close)
+        );
+    }
+}

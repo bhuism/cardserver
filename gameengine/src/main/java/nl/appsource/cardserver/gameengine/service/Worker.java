@@ -1,7 +1,8 @@
 package nl.appsource.cardserver.gameengine.service;
 
-import nl.appsource.generated.openapi.model.GameEvent;
+import nl.appsource.cardserver.contracts.model.GameEventCommand;
 
 public interface Worker {
-    void scheduleGameEvent(GameEvent gameEvent);
+
+    void scheduleGameEvent(GameEventCommand gameEvent);
 }

@@ -1,7 +1,7 @@
 package nl.appsource.cardserver.gameengine;
 
-import nl.appsource.cardserver.model.Card;
-import nl.appsource.cardserver.model.Game;
+import nl.appsource.cardserver.contracts.model.Card;
+import nl.appsource.cardserver.documents.entity.Game;
 import reactor.core.publisher.Mono;
 
 public interface GameEngineRw {
@@ -15,5 +15,4 @@ public interface GameEngineRw {
     Mono<Game> closeLastTrick();
 
     Mono<Game> claimRoem();
-
 }

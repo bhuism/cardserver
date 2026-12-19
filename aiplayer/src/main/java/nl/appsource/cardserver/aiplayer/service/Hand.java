@@ -1,7 +1,7 @@
 package nl.appsource.cardserver.aiplayer.service;
 
-import nl.appsource.cardserver.model.Card;
-import nl.appsource.cardserver.model.Suit;
+import nl.appsource.cardserver.contracts.model.Card;
+import nl.appsource.cardserver.contracts.model.Suit;
 
 import java.util.List;
 import java.util.Map;

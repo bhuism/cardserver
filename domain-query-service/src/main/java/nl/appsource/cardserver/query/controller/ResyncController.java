@@ -1,0 +1,88 @@
+package nl.appsource.cardserver.query.controller;
+
+import nl.appsource.cardserver.contracts.model.BoomDto;
+import nl.appsource.cardserver.contracts.model.GameDto;
+import nl.appsource.cardserver.contracts.model.InvitesDto;
+import nl.appsource.cardserver.contracts.model.PublicUserDto;
+import nl.appsource.cardserver.contracts.model.ResyncSnapshotDto;
+import nl.appsource.cardserver.contracts.model.UserDto;
+import nl.appsource.cardserver.documents.mapper.BoomDocumentMapper;
+import nl.appsource.cardserver.documents.mapper.GameDocumentMapper;
+import nl.appsource.cardserver.documents.repository.BoomRepository;
+import nl.appsource.cardserver.documents.repository.GameRepository;
+import nl.appsource.cardserver.documents.repository.UserRepository;
+import nl.appsource.cardserver.query.api.ResyncApi;
+import nl.appsource.cardserver.query.sanitizer.GameVisibilitySanitizer;
+import nl.appsource.cardserver.query.sanitizer.UserVisibilitySanitizer;
+import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.webflux.NotFoundException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+import java.util.List;
+
+@RestController
+public class ResyncController implements ResyncApi {
+
+    private final UserRepository userRepository;
+    private final GameRepository gameRepository;
+    private final BoomRepository boomRepository;
+    private final GameVisibilitySanitizer gameSanitizer;
+    private final UserVisibilitySanitizer userSanitizer;
+    private final UserQueryController userQueryController;
+    private final JwtClaimExtractor claimExtractor;
+
+    public ResyncController(
+        final UserRepository userRepository,
+        final GameRepository gameRepository,
+        final BoomRepository boomRepository,
+        final GameVisibilitySanitizer gameSanitizer,
+        final UserVisibilitySanitizer userSanitizer,
+        final UserQueryController userQueryController,
+        final JwtClaimExtractor claimExtractor
+    ) {
+        this.userRepository = userRepository;
+        this.gameRepository = gameRepository;
+        this.boomRepository = boomRepository;
+        this.gameSanitizer = gameSanitizer;
+        this.userSanitizer = userSanitizer;
+        this.userQueryController = userQueryController;
+        this.claimExtractor = claimExtractor;
+    }
+
+    @Override
+    public Mono<ResyncSnapshotDto> getResyncSnapshot(final Jwt jwt, final int limit) {
+        final String playerId = claimExtractor.extractPlayerId(jwt);
+        final int safeLimit = Math.max(1, Math.min(limit, 200));
+
+        final Mono<UserDto> selfMono = userRepository.findById(playerId)
+            .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
+            .map(userSanitizer::toSelf);
+
+        final Mono<List<PublicUserDto>> friendsMono = userRepository.getFriends(playerId)
+            .map(userSanitizer::toPublic)
+            .collectList();
+
+        final Mono<List<GameDto>> gamesMono = gameRepository.findGamesByUserId(playerId, safeLimit)
+            .map(GameDocumentMapper::toDto)
+            .map(dto -> gameSanitizer.sanitizeForPlayer(dto, playerId))
+            .collectList();
+
+        final Mono<List<BoomDto>> boomsMono = boomRepository.findBoomsByUserId(playerId, safeLimit)
+            .map(BoomDocumentMapper::toDto)
+            .collectList();
+
+        final Mono<InvitesDto> invitesMono = userQueryController.computeInvites(playerId);
+
+        return Mono.zip(selfMono, friendsMono, gamesMono, boomsMono, invitesMono)
+            .map(tuple -> new ResyncSnapshotDto(
+                tuple.getT1(),
+                tuple.getT2(),
+                tuple.getT3(),
+                tuple.getT4(),
+                tuple.getT5(),
+                null
+            ));
+    }
+}

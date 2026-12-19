@@ -1,0 +1,26 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: domain-command-service
+  couchbase:
+    connection-string: ${COUCHBASE_HOST:localhost}
+    username: ${COUCHBASE_USERNAME:Administrator}
+    password: ${COUCHBASE_PASSWORD:password}
+  data:
+    couchbase:
+      bucket-name: ${COUCHBASE_BUCKET:cardserver}
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/cardserver}
+
+cardserver:
+  security:
+    client-id: ${KEYCLOAK_CLIENT_ID:cardserver}
+    player-id-claim: ${PLAYER_ID_CLAIM:sub}
