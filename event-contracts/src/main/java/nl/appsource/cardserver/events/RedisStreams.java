@@ -13,7 +13,7 @@ public final class RedisStreams {
     public static final String FIELD_PAYLOAD = "payload";
 
     public static final String GAMEENGINE_GROUP = "gameengine-group";
-    public static final String AIPLAYER_GROUP = "aiplayer2-group";
+    public static final String AIPLAYER_GROUP = "aiplayer-group";
 
     private RedisStreams() {
     }
