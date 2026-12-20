@@ -32,6 +32,14 @@ controllers:
     enabled: true
     replicas: 1
     defaultContainerOptions:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
       envFrom:
         - configMapRef:
             identifier: config
@@ -47,6 +55,14 @@ controllers:
     enabled: true
     replicas: 1
     defaultContainerOptions:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
       envFrom:
         - configMapRef:
             identifier: config
@@ -64,6 +80,14 @@ controllers:
     enabled: true
     replicas: 1
     defaultContainerOptions:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
       envFrom:
         - configMapRef:
             identifier: config
@@ -97,6 +121,14 @@ controllers:
     enabled: true
     replicas: 1
     defaultContainerOptions:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
       envFrom:
         - configMapRef:
             identifier: config
@@ -130,6 +162,14 @@ controllers:
     enabled: true
     replicas: 1
     defaultContainerOptions:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
       envFrom:
         - configMapRef:
             identifier: config
@@ -145,6 +185,14 @@ controllers:
     enabled: true
     replicas: 1
     defaultContainerOptions:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
       envFrom:
         - configMapRef:
             identifier: config
