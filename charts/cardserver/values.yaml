@@ -197,7 +197,7 @@ ingress:
     className: ""
     annotations: {}
     hosts:
-      - host: api.klaversjassen.nl
+      - host: api2.klaversjassen.nl
         paths:
           - path: /api/v1/stream
             pathType: Prefix
@@ -215,6 +215,6 @@ ingress:
               identifier: domain-query-service
               port: http
     tls:
-      - secretName: api.klaversjassen.nl
+      - secretName: api2.klaversjassen.nl
         hosts:
-          - api.klaversjassen.nl
+          - api2.klaversjassen.nl
