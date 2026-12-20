@@ -11,7 +11,7 @@ configMaps:
     enabled: true
     data:
       SPRING_PROFILES_ACTIVE: production
-      REDIS_HOST: redis-stack.redis
+      REDIS_HOST: redis-stack.redis-stack.svc.cluster.local.
       REDIS_PORT: "6379"
       COUCHBASE_HOST: couchbase-main.couchbase.svc.cluster.local.
       COUCHBASE_BUCKETNAME: cardserver
