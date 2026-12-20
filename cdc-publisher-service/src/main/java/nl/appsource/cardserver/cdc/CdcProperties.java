@@ -14,6 +14,7 @@ public class CdcProperties {
     private String streamKey = RedisStreams.DOMAIN_EVENTS;
     private long maxStreamLength = 10_000L;
     private boolean emitResyncOnStartup = true;
+    private int flowControlBufferSize = 10 * 1024 * 1024;
 
     public boolean isEnabled() {
         return enabled;
@@ -77,5 +78,21 @@ public class CdcProperties {
 
     public void setEmitResyncOnStartup(final boolean value) {
         this.emitResyncOnStartup = value;
+    }
+
+    public int getFlowControlBufferSize() {
+        return flowControlBufferSize;
+    }
+
+    public void setFlowControlBufferSize(final int value) {
+        this.flowControlBufferSize = value;
+    }
+
+    public int getFlowControlBufferBytes() {
+        return flowControlBufferSize;
+    }
+
+    public void setFlowControlBufferBytes(final int value) {
+        this.flowControlBufferSize = value;
     }
 }

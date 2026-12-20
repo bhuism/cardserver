@@ -22,3 +22,4 @@ cardserver:
     stream-key: cardserver:domain-events
     max-stream-length: 10000
     emit-resync-on-startup: true
+    flow-control-buffer-size: ${CDC_FLOW_CONTROL_BUFFER_SIZE:10485760}

@@ -45,11 +45,7 @@ public class CouchbaseDcpStreamRunner {
             return;
         }
 
-        final Client client = Client.builder()
-            .seedNodes(properties.getSeedNodes())
-            .bucket(properties.getBucket())
-            .credentials(properties.getUsername(), properties.getPassword())
-            .build();
+        final Client client = createClient();
 
         client.listener(new DatabaseChangeListener() {
             @Override
@@ -85,6 +81,15 @@ public class CouchbaseDcpStreamRunner {
                 .doOnError(err -> LOG.warn("Failed to publish startup RESYNC event", err))
                 .subscribe();
         }
+    }
+
+    Client createClient() {
+        return Client.builder()
+            .seedNodes(properties.getSeedNodes())
+            .bucket(properties.getBucket())
+            .credentials(properties.getUsername(), properties.getPassword())
+            .flowControl(properties.getFlowControlBufferSize())
+            .build();
     }
 
     @PreDestroy
