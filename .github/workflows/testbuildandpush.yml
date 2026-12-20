@@ -103,5 +103,5 @@ jobs:
         env:
           KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
         with:
-          args: -n cardserver2 rollout restart deployment cardserver-aiplayer cardserver-cdc-publisher-service cardserver-domain-command-service cardserver-domain-query-service cardserver-gameengine cardserver-sse-stream-service
+          args: -n cardserver2 rollout restart deployment cardserver2-aiplayer cardserver2-cdc-publisher-service cardserver2-domain-command-service cardserver2-domain-query-service cardserver2-gameengine cardserver2-sse-stream-service
 
