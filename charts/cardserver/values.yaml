@@ -48,7 +48,7 @@ controllers:
         image:
           repository: ghcr.io/bhuism/cardserver/aiplayer
           tag: latest
-          pullPolicy: IfNotPresent
+          pullPolicy: Always
         resources: {}
 
   cdc-publisher-service:
@@ -73,7 +73,7 @@ controllers:
         image:
           repository: ghcr.io/bhuism/cardserver/cdc-publisher-service
           tag: latest
-          pullPolicy: IfNotPresent
+          pullPolicy: Always
         resources: {}
 
   domain-command-service:
@@ -98,7 +98,7 @@ controllers:
         image:
           repository: ghcr.io/bhuism/cardserver/domain-command-service
           tag: latest
-          pullPolicy: IfNotPresent
+          pullPolicy: Always
         probes:
           startup:
             enabled: true
@@ -139,7 +139,7 @@ controllers:
         image:
           repository: ghcr.io/bhuism/cardserver/domain-query-service
           tag: latest
-          pullPolicy: IfNotPresent
+          pullPolicy: Always
         probes:
           startup:
             enabled: true
@@ -178,7 +178,7 @@ controllers:
         image:
           repository: ghcr.io/bhuism/cardserver/gameengine
           tag: latest
-          pullPolicy: IfNotPresent
+          pullPolicy: Always
         resources: {}
 
   sse-stream-service:
@@ -201,7 +201,7 @@ controllers:
         image:
           repository: ghcr.io/bhuism/cardserver/sse-stream-service
           tag: latest
-          pullPolicy: IfNotPresent
+          pullPolicy: Always
         probes:
           startup:
             enabled: true
