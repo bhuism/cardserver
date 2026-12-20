@@ -41,11 +41,12 @@ The `values.yaml` file exposes configuration options for the suite:
 | Key | Description | Default |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | Active Spring Boot profile | `production` |
-| `REDIS_HOST` | Hostname of the Redis instance | `redis` |
+| `REDIS_HOST` | Hostname of the Redis instance | `redis-stack.redis-stack.svc.cluster.local.` |
 | `REDIS_PORT` | Port of the Redis instance | `6379` |
-| `COUCHBASE_HOST` | Couchbase connection host/DNS name | `couchbase-main.couchbase.svc.cluster.local.` |
-| `COUCHBASE_BUCKETNAME` | Couchbase bucket name | `cardserver` |
-| `AUTH_ISSUER_URI` | OpenID Connect issuer URL | `https://auth.odee.net/realms/cardserver` |
+| `COUCHBASE_HOST` | Couchbase connection host/DNS name | `couchbase-0.couchbase-main...,couchbase-1...,couchbase-2...` |
+| `COUCHBASE_BUCKET` | Couchbase bucket name (used by Spring Boot apps) | `cardserver` |
+| `KEYCLOAK_ISSUER_URI` | Keycloak OpenID Connect issuer URL (used by Spring Security) | `https://auth.odee.net/realms/cardserver` |
+| `AUTH_ISSUER_URI` | Keycloak OpenID Connect issuer URL alias | `https://auth.odee.net/realms/cardserver` |
 | `AUTH_JWK_SET_URI` | OpenID Connect JWK set URL | `https://auth.odee.net/realms/cardserver/protocol/openid-connect/certs` |
 
 ### Shared Secrets (`secrets.credentials`)

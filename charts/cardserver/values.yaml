@@ -14,7 +14,8 @@ configMaps:
       REDIS_HOST: redis-stack.redis-stack.svc.cluster.local.
       REDIS_PORT: "6379"
       COUCHBASE_HOST: couchbase-0.couchbase-main.couchbase.svc.cluster.local,couchbase-1.couchbase-main.couchbase.svc.cluster.local,couchbase-2.couchbase-main.couchbase.svc.cluster.local
-      COUCHBASE_BUCKETNAME: cardserver
+      COUCHBASE_BUCKET: cardserver
+      KEYCLOAK_ISSUER_URI: https://auth.odee.net/realms/cardserver
       AUTH_ISSUER_URI: https://auth.odee.net/realms/cardserver
       AUTH_JWK_SET_URI: https://auth.odee.net/realms/cardserver/protocol/openid-connect/certs
 
@@ -178,6 +179,8 @@ controllers:
       envFrom:
         - configMapRef:
             identifier: config
+        - secretRef:
+            identifier: credentials
     containers:
       app:
         image:
@@ -408,3 +411,16 @@ route:
         backendRefs:
           - identifier: domain-query-service
             port: http
+
+# -- Prometheus ServiceMonitor configuration (BJW-S common v5 supported)
+serviceMonitor:
+  main:
+    enabled: false
+    service:
+      identifier: domain-command-service
+    endpoints:
+      - port: http
+        scheme: http
+        path: /actuator/prometheus
+        interval: 1m
+        scrapeTimeout: 10s
