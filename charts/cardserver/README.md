@@ -55,6 +55,10 @@ The `values.yaml` file exposes configuration options for the suite:
 | `COUCHBASE_USERNAME` | Couchbase credentials username | `cardserver` |
 | `COUCHBASE_PASSWORD` | Couchbase credentials password | `cardserver` |
 
-### Ingress
+### Ingress and Routing
 
-Ingress can be enabled and customized via `ingress.main.enabled: true` in `values.yaml`.
+The Cardserver suite utilizes a CQRS architecture where command (write) and query (read) services share resource URL paths (e.g., `/api/v1/games`, `/api/v1/booms`, `/api/v1/users/me/invites`) differentiated primarily by HTTP method.
+
+Standard Kubernetes Ingress routes solely by host and path prefix. When exposing the applications under a unified domain (such as `api2.klaversjassen.nl`):
+- **Gateway API (`route.main`)**: Recommended. BJW-S common chart v5 includes native `HTTPRoute` support, which allows matching on HTTP verbs (`POST`/`PUT`/`DELETE` to `domain-command-service`, `GET` to `domain-query-service`, and `/api/v1/stream` to `sse-stream-service`).
+- **Standard Ingress (`ingress.main`)**: Can be used when using separate hostnames/subdomains per role (e.g. `api-command.klaversjassen.nl` vs `api-query.klaversjassen.nl`), or when combined with ingress controller annotations (e.g., NGINX Ingress configuration snippets based on `$request_method`). Unique prefixes (`/api/v1/auth`, `/api/v1/feedback`, `/api/v1/stream`, `/api/v1/resync`, `/version.json`) are routed directly.

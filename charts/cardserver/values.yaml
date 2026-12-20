@@ -227,6 +227,8 @@ controllers:
         resources: {}
 
 # -- Service definitions for HTTP services
+# Only domain-command-service, domain-query-service, and sse-stream-service expose HTTP endpoints.
+# The remaining components (aiplayer, cdc-publisher-service, gameengine) are background workers.
 service:
   domain-command-service:
     controller: domain-command-service
@@ -245,24 +247,93 @@ service:
         port: 8083
 
 # -- Ingress configuration
+#
+# Path and CQRS Architectural Considerations:
+# The Cardserver suite implements a CQRS (Command Query Responsibility Segregation) architecture
+# where endpoints under /api/v1/ share common resource paths but are distinguished by HTTP verbs:
+#
+# 1. domain-command-service (Port 8081 - Mutations/Events):
+#    - POST   /api/v1/auth/load-user
+#    - POST   /api/v1/feedback
+#    - POST   /api/v1/games
+#    - DELETE /api/v1/games/{gameId}
+#    - POST   /api/v1/games/{gameId}/events
+#    - POST   /api/v1/booms
+#    - POST   /api/v1/booms/{boomId}/play
+#    - PUT    /api/v1/users/me/preferences
+#    - POST   /api/v1/users/me/invites
+#    - DELETE /api/v1/users/me/invites/{targetUserId}
+#    - POST   /api/v1/users/messages
+#
+# 2. domain-query-service (Port 8082 - Read queries/Hydration):
+#    - GET    /api/v1/games
+#    - GET    /api/v1/games/{gameId}
+#    - GET    /api/v1/booms
+#    - GET    /api/v1/booms/{boomId}
+#    - GET    /api/v1/users/me
+#    - GET    /api/v1/users/{userId}
+#    - GET    /api/v1/users/me/friends
+#    - GET    /api/v1/users/me/invites
+#    - GET    /api/v1/resync
+#    - GET    /version.json
+#
+# 3. sse-stream-service (Port 8083 - Real-time SSE):
+#    - GET    /api/v1/stream/events (text/event-stream)
+#
+# LIMITATION OF STANDARD KUBERNETES INGRESS:
+# Standard Kubernetes Ingress (networking.k8s.io/v1) routes solely on Host and Path prefix,
+# and does NOT inspect the HTTP method. Consequently:
+# - If /api/v1/games is mapped to domain-command-service, GET /api/v1/games queries are hijacked.
+# - If / is mapped to domain-query-service, commands (e.g. /api/v1/auth, /api/v1/feedback) 404.
+#
+# RECOMMENDED ROUTING STRATEGIES:
+# Option A: Kubernetes Gateway API (HTTPRoute) - See 'route:' section below. Native method-based matching.
+# Option B: Subdomain routing (e.g. api-command.klaversjassen.nl vs api-query.klaversjassen.nl).
+# Option C: Ingress controller annotations (e.g. ingress-nginx configuration-snippet based on $request_method).
 ingress:
   main:
     enabled: false
     className: ""
     annotations: {}
+      # Example: for ingress-nginx method-based routing to domain-command-service:
+      # nginx.ingress.kubernetes.io/server-snippet: |
+      #   if ($request_method ~* ^(POST|PUT|DELETE)$) {
+      #     set $proxy_upstream "http://cardserver-domain-command-service.default.svc.cluster.local:8081";
+      #   }
     hosts:
       - host: api2.klaversjassen.nl
         paths:
+          # SSE streaming service (unique path)
           - path: /api/v1/stream
             pathType: Prefix
             service:
               identifier: sse-stream-service
               port: http
-          - path: /api/v1/games
+          # Command-only endpoints (unique paths)
+          - path: /api/v1/auth
             pathType: Prefix
             service:
               identifier: domain-command-service
               port: http
+          - path: /api/v1/feedback
+            pathType: Prefix
+            service:
+              identifier: domain-command-service
+              port: http
+          # Query-only endpoints (unique paths)
+          - path: /api/v1/resync
+            pathType: Prefix
+            service:
+              identifier: domain-query-service
+              port: http
+          - path: /version.json
+            pathType: Exact
+            service:
+              identifier: domain-query-service
+              port: http
+          # Default fallback (Note: for shared paths /api/v1/games, /api/v1/booms, /api/v1/users,
+          # standard Ingress without method routing cannot route commands and queries to different
+          # backends on the same hostname. Use Gateway API 'route' or subdomains for full CQRS support).
           - path: /
             pathType: Prefix
             service:
@@ -272,3 +343,68 @@ ingress:
       - secretName: api2.klaversjassen.nl
         hosts:
           - api2.klaversjassen.nl
+
+# -- Kubernetes Gateway API HTTPRoute configuration (BJW-S common v5 supported)
+# Gateway API natively supports HTTP method matching, allowing CQRS commands and queries
+# to share the same hostname and path prefix seamlessly.
+route:
+  main:
+    enabled: false
+    kind: HTTPRoute
+    hostnames:
+      - api2.klaversjassen.nl
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+        name: external-gateway
+        namespace: default
+        sectionName: https
+    rules:
+      # Real-time SSE Stream
+      - name: sse-stream
+        matches:
+          - path:
+              type: PathPrefix
+              value: /api/v1/stream
+        backendRefs:
+          - identifier: sse-stream-service
+            port: http
+      # Explicit Command-only paths
+      - name: command-specific
+        matches:
+          - path:
+              type: PathPrefix
+              value: /api/v1/auth
+          - path:
+              type: PathPrefix
+              value: /api/v1/feedback
+        backendRefs:
+          - identifier: domain-command-service
+            port: http
+      # CQRS Mutations (POST, PUT, DELETE) -> domain-command-service
+      - name: cqrs-commands
+        matches:
+          - method: POST
+            path:
+              type: PathPrefix
+              value: /api/v1/
+          - method: PUT
+            path:
+              type: PathPrefix
+              value: /api/v1/
+          - method: DELETE
+            path:
+              type: PathPrefix
+              value: /api/v1/
+        backendRefs:
+          - identifier: domain-command-service
+            port: http
+      # CQRS Queries and public endpoints (GET, HEAD, OPTIONS) -> domain-query-service
+      - name: cqrs-queries
+        matches:
+          - path:
+              type: PathPrefix
+              value: /
+        backendRefs:
+          - identifier: domain-query-service
+            port: http
