@@ -72,6 +72,7 @@ public class RedisStreamTailer implements StreamEventSource {
     private Flux<EventEnvelope<?>> tailFromOffset(final String initialOffset) {
         final AtomicReference<String> cursor = new AtomicReference<>(initialOffset);
         return Flux.interval(java.time.Duration.ZERO, properties.getPollInterval())
+            .onBackpressureDrop()
             .concatMap(tick -> {
                 final StreamOffset<String> offset = StreamOffset.create(
                     properties.getStreamKey(),

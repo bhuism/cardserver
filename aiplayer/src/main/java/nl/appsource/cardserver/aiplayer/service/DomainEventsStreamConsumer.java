@@ -41,8 +41,8 @@ public class DomainEventsStreamConsumer {
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        ensureConsumerGroup()
-            .thenMany(pollLoop())
+        this.subscription = ensureConsumerGroup()
+            .thenMany(Flux.defer(this::pollLoop))
             .subscribe(
                 null,
                 err -> log.error("DomainEventsStreamConsumer terminated with error", err)
@@ -64,7 +64,8 @@ public class DomainEventsStreamConsumer {
         final StreamReadOptions readOptions = StreamReadOptions.empty().count(50);
         final StreamOffset<String> offset = StreamOffset.create(RedisStreams.DOMAIN_EVENTS, ReadOffset.lastConsumed());
 
-        final Flux<Void> loop = Flux.interval(Duration.ZERO, Duration.ofMillis(200))
+        return Flux.interval(Duration.ZERO, Duration.ofMillis(200))
+            .onBackpressureDrop()
             .concatMap(tick -> redisTemplate.opsForStream()
                 .read(consumer, readOptions, offset)
                 .flatMap(record -> {
@@ -93,9 +94,6 @@ public class DomainEventsStreamConsumer {
                     log.debug("Stream poll error (will retry): {}", err.getMessage());
                     return Mono.empty();
                 }));
-
-        this.subscription = loop.subscribe();
-        return Flux.empty();
     }
 
     @PreDestroy

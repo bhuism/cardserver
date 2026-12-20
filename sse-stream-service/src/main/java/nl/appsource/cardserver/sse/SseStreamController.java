@@ -56,6 +56,7 @@ public class SseStreamController implements SseStreamApi {
             .map(this::toSse);
 
         final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(properties.getHeartbeatInterval())
+            .onBackpressureDrop()
             .map(tick -> ServerSentEvent.<EventEnvelope<?>>builder().comment("heartbeat").build());
 
         final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats);

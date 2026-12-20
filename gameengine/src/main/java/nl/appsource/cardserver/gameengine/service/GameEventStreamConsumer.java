@@ -38,8 +38,8 @@ public class GameEventStreamConsumer {
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        ensureConsumerGroup()
-            .thenMany(pollLoop())
+        this.subscription = ensureConsumerGroup()
+            .thenMany(Flux.defer(this::pollLoop))
             .subscribe(
                 null,
                 err -> log.error("GameEventStreamConsumer terminated with error", err)
@@ -61,7 +61,8 @@ public class GameEventStreamConsumer {
         final StreamReadOptions readOptions = StreamReadOptions.empty().count(50);
         final StreamOffset<String> offset = StreamOffset.create(RedisStreams.GAME_EVENTS, ReadOffset.lastConsumed());
 
-        final Flux<Void> loop = Flux.interval(Duration.ZERO, Duration.ofMillis(200))
+        return Flux.interval(Duration.ZERO, Duration.ofMillis(200))
+            .onBackpressureDrop()
             .concatMap(tick -> redisTemplate.opsForStream()
                 .read(consumer, readOptions, offset)
                 .flatMap(record -> {
@@ -80,9 +81,6 @@ public class GameEventStreamConsumer {
                     log.debug("Stream poll error (will retry): {}", err.getMessage());
                     return Mono.empty();
                 }));
-
-        this.subscription = loop.subscribe();
-        return Flux.empty();
     }
 
     @PreDestroy

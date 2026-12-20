@@ -1,18 +1,25 @@
 package nl.appsource.cardserver.aiplayer;
 
+import nl.appsource.cardserver.aiplayer.service.AiWorker;
 import nl.appsource.cardserver.aiplayer.service.AiWorkerImpl;
+import nl.appsource.cardserver.aiplayer.service.DomainEventsStreamConsumer;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.Suit;
+import nl.appsource.cardserver.events.EventEnvelopeCodec;
 import nl.appsource.cardserver.events.GameEventCommandCodec;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StreamOffset;
+import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.core.ReactiveStreamOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.json.JsonMapper;
@@ -76,5 +83,27 @@ class AiPlayerApplicationTests {
 
         verify(streamOps).add(any(MapRecord.class));
         assert RedisStreams.GAME_EVENTS.equals("cardserver:game-events");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void domainEventsStreamConsumerStartsAndStopsCleanly() throws InterruptedException {
+        final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
+        when(redisTemplate.opsForStream()).thenReturn(streamOps);
+        when(streamOps.createGroup(any(), any(), any())).thenReturn(Mono.just("OK"));
+        when(streamOps.read(any(Consumer.class), any(StreamReadOptions.class), any(StreamOffset.class))).thenReturn(Flux.empty());
+
+        final EventEnvelopeCodec codec = mock(EventEnvelopeCodec.class);
+        final AiWorker worker = mock(AiWorker.class);
+
+        final DomainEventsStreamConsumer consumer =
+            new DomainEventsStreamConsumer(redisTemplate, codec, worker);
+
+        consumer.start();
+        Thread.sleep(300);
+        consumer.stop();
+
+        verify(streamOps).createGroup(any(), any(), any());
     }
 }
