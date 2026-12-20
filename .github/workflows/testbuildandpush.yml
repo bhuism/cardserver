@@ -1,5 +1,8 @@
 name: CardServer
 
+env:
+  IMAGE_MODULES: cdc-publisher-service domain-command-service domain-query-service sse-stream-service gameengine aiplayer
+
 on:
   push:
   pull_request:
@@ -33,21 +36,13 @@ jobs:
           fetch-depth: 0
 
       - name: Login to GHCR
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
-        with:
-          images: |
-            ghcr.io/${{ github.repository }}/domain-command-service
-            ghcr.io/${{ github.repository }}/sse-stream-service
-            ghcr.io/${{ github.repository }}/gameengine
-            ghcr.io/${{ github.repository }}/aiplayer
       - name: Setup Java
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5
         with:
@@ -57,20 +52,19 @@ jobs:
 
       - name: Build image
         run: |
-          mvn -B -ntp -T 1C clean install spring-boot:build-image -pl domain-command-service,sse-stream-service,gameengine,aiplayer -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:latest-${{ matrix.arch }}'
+          mvn -B -ntp -T 1C clean install spring-boot:build-image -pl "${IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:latest-${{ matrix.arch }}'
 
       - name: Code quality
         if: matrix.arch == 'amd64'
         run: |
-          mvn -B -ntp -T 1C org.apache.maven.plugins:maven-checkstyle-plugin:check com.github.spotbugs:spotbugs-maven-plugin:check -pl domain-command-service,sse-stream-service,gameengine,aiplayer -am
+          mvn -B -ntp -T 1C org.apache.maven.plugins:maven-checkstyle-plugin:check com.github.spotbugs:spotbugs-maven-plugin:check -pl "${IMAGE_MODULES// /,}" -am
 
       - name: Push
         if: success() && github.event_name != 'pull_request'
         run: |
-          docker push ghcr.io/${{ github.repository }}/domain-command-service:latest-${{ matrix.arch }}
-          docker push ghcr.io/${{ github.repository }}/sse-stream-service:latest-${{ matrix.arch }}
-          docker push ghcr.io/${{ github.repository }}/gameengine:latest-${{ matrix.arch }}
-          docker push ghcr.io/${{ github.repository }}/aiplayer:latest-${{ matrix.arch }}
+          for module in $IMAGE_MODULES; do
+            docker push ghcr.io/${{ github.repository }}/$module:latest-${{ matrix.arch }}
+          done
   manifest:
     name: Push Multi-Arch Manifest
     needs: build
@@ -92,7 +86,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
       - name: Push Multi-Arch Manifests
         run: |
-          for module in domain-command-service sse-stream-service gameengine aiplayer; do
+          for module in $IMAGE_MODULES; do
             docker buildx imagetools create -t ghcr.io/${{ github.repository }}/$module:latest \
               ghcr.io/${{ github.repository }}/$module:latest-amd64 \
               ghcr.io/${{ github.repository }}/$module:latest-arm64
@@ -109,5 +103,5 @@ jobs:
         env:
           KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
         with:
-          args: -n cardserver rollout restart deployment cardserver-api cardserver-aiplayer cardserver-gameengine cardserver-stream
+          args: -n cardserver rollout restart deployment cardserver-aiplayer cardserver-cdc-publisher-service cardserver-domain-command-service cardserver-domain-query-service cardserver-gameengine cardserver-sse-stream-service
 
