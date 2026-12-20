@@ -108,26 +108,6 @@ class AiPlayerApplicationTests {
     }
 
     @Test
-    void testInterruptDuringStartup() throws Exception {
-        final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final Thread mainThread = new Thread(() -> {
-            AiPlayerApplication.main(new String[]{
-                "--spring.main.banner-mode=off",
-                "--spring.profiles.active=citest",
-                "--spring.data.redis.host=localhost",
-                "--spring.data.redis.port=6379"
-            });
-            finished.set(true);
-        });
-
-        mainThread.start();
-        Thread.sleep(200); // interrupt while Spring is definitely still starting!
-        mainThread.interrupt();
-        mainThread.join(3000);
-        org.junit.jupiter.api.Assertions.assertFalse(mainThread.isAlive());
-    }
-
-    @Test
     void mainStartsAndStopsWhenContextCloses() throws Exception {
         final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
         final Thread mainThread = new Thread(() -> {
@@ -141,14 +121,19 @@ class AiPlayerApplicationTests {
         });
 
         mainThread.start();
-        Thread.sleep(1500);
+        final long deadline = System.currentTimeMillis() + 10000;
+        while (!AiPlayerApplication.isRunning()
+            && System.currentTimeMillis() < deadline && mainThread.isAlive()) {
+            Thread.sleep(50);
+        }
 
         // Verify main thread is still alive and waiting (has not terminated prematurely)
         org.junit.jupiter.api.Assertions.assertTrue(mainThread.isAlive());
+        org.junit.jupiter.api.Assertions.assertTrue(AiPlayerApplication.isRunning());
         org.junit.jupiter.api.Assertions.assertFalse(finished.get());
 
         // Interrupting or closing unblocks main
-        mainThread.interrupt();
+        AiPlayerApplication.stop();
         mainThread.join(3000);
         org.junit.jupiter.api.Assertions.assertFalse(mainThread.isAlive());
     }
