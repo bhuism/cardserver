@@ -1,0 +1,212 @@
+openapi: 3.0.3
+info:
+  title: Cardserver SSE Stream Service API
+  version: 1.0.0
+  description: >
+    Stateless real-time Server-Sent Events endpoint for the Klaverjas Cardserver (`sse-stream-service`).
+    Requires a Keycloak OIDC/OAuth2 Bearer JWT.
+servers:
+  - url: http://localhost:8083
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Stream
+
+paths:
+  /api/v1/stream/events:
+    get:
+      tags:
+        - Stream
+      operationId: streamEvents
+      summary: Subscribe to real-time Server-Sent Events
+      description: >
+        Streams filtered and sanitized `EventEnvelope` JSON payloads as `text/event-stream`.
+        Supports `Last-Event-ID` replay and emits `operation = RESYNC` when the requested ID has been evicted.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Server-Sent Events stream of `EventEnvelope` records
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/EventEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid Bearer JWT
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    Suit:
+      type: string
+      enum: [Clubs, Diamonds, Hearts, Spades]
+    Card:
+      type: string
+      enum:
+        - Ac
+        - Kc
+        - Qc
+        - Jc
+        - Tc
+        - Nc
+        - Ec
+        - Sc
+        - Ad
+        - Kd
+        - Qd
+        - Jd
+        - Td
+        - Nd
+        - Ed
+        - Sd
+        - Ah
+        - Kh
+        - Qh
+        - Jh
+        - Th
+        - Nh
+        - Eh
+        - Sh
+        - As
+        - Ks
+        - Qs
+        - Js
+        - Ts
+        - Ns
+        - Es
+        - Ss
+    GameVariant:
+      type: string
+      enum: [amsterdams, rotterdams, haags]
+    AiRisc:
+      type: string
+      enum: [verylow, low, medium, high, veryhigh]
+    ScreenOrientation:
+      type: string
+      enum: [auto, portrait, landscape]
+    Theme:
+      type: string
+      enum: [auto, light, dark]
+    EntityType:
+      type: string
+      enum: [GAME, BOOM, USER, MESSAGE]
+    OperationType:
+      type: string
+      enum: [UPSERT, DELETE, RESYNC]
+    GameDto:
+      type: object
+      required: [id, version, creator, players, dealer, dealCounter, lastTrickOpen, completed, say, turns, playerCard, roemGeklopt]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        creator: { type: string }
+        players: { type: array, items: { type: string } }
+        dealer: { type: integer, format: int32 }
+        trump: { $ref: '#/components/schemas/Suit', nullable: true }
+        gameVariant: { $ref: '#/components/schemas/GameVariant', nullable: true }
+        aiRisc: { $ref: '#/components/schemas/AiRisc', nullable: true }
+        boomId: { type: string, nullable: true }
+        dealCounter: { type: integer, format: int32 }
+        lastTrickOpen: { type: boolean }
+        completed: { type: boolean }
+        say: { type: object, additionalProperties: { type: boolean } }
+        turns: { type: array, items: { $ref: '#/components/schemas/Card' } }
+        playerCard: { type: object, additionalProperties: { type: integer, format: int32 } }
+        roemGeklopt: { type: array, uniqueItems: true, items: { type: integer, format: int32 } }
+        created: { type: string, format: date-time, nullable: true }
+        updated: { type: string, format: date-time, nullable: true }
+    BoomDto:
+      type: object
+      required: [id, version, creator, players, games, dealer]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        creator: { type: string }
+        players: { type: array, items: { type: string } }
+        games: { type: array, items: { type: string } }
+        dealer: { type: integer, format: int32 }
+        gameVariant: { $ref: '#/components/schemas/GameVariant', nullable: true }
+        aiRisc: { $ref: '#/components/schemas/AiRisc', nullable: true }
+        created: { type: string, format: date-time, nullable: true }
+        updated: { type: string, format: date-time, nullable: true }
+    UserDto:
+      type: object
+      required: [id, version, skipAnimation, autoKnock, invites]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        displayName: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        email: { type: string, format: email, nullable: true }
+        photoURL: { type: string, nullable: true }
+        providerId: { type: string, nullable: true }
+        subject: { type: string, nullable: true }
+        skipAnimation: { type: boolean }
+        gameVariant: { $ref: '#/components/schemas/GameVariant', nullable: true }
+        screenOrientation: { $ref: '#/components/schemas/ScreenOrientation', nullable: true }
+        theme: { $ref: '#/components/schemas/Theme', nullable: true }
+        aiRisc: { $ref: '#/components/schemas/AiRisc', nullable: true }
+        autoKnock: { type: boolean }
+        invites: { type: array, uniqueItems: true, items: { type: string } }
+        lastLogin: { type: string, format: date-time, nullable: true }
+        created: { type: string, format: date-time, nullable: true }
+        updated: { type: string, format: date-time, nullable: true }
+    PublicUserDto:
+      type: object
+      required: [id, version]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        displayName: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        photoURL: { type: string, nullable: true }
+    UserMessageDto:
+      type: object
+      required: [recipients, message]
+      properties:
+        senderId: { type: string, nullable: true }
+        recipients: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+        message: { type: string, minLength: 1 }
+    EventEnvelope:
+      type: object
+      required: [eventId, operation, version]
+      properties:
+        eventId: { type: string }
+        entityType: { $ref: '#/components/schemas/EntityType', nullable: true }
+        entityId: { type: string, nullable: true }
+        operation: { $ref: '#/components/schemas/OperationType' }
+        version: { type: integer, format: int64 }
+        payload:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/GameDto'
+            - $ref: '#/components/schemas/BoomDto'
+            - $ref: '#/components/schemas/UserDto'
+            - $ref: '#/components/schemas/PublicUserDto'
+            - $ref: '#/components/schemas/UserMessageDto'
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string, format: uri }

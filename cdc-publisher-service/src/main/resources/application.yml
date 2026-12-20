@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: cdc-publisher-service
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.couchbase.autoconfigure.CouchbaseAutoConfiguration
+      - org.springframework.boot.data.couchbase.autoconfigure.CouchbaseDataAutoConfiguration
+      - org.springframework.boot.data.couchbase.autoconfigure.CouchbaseReactiveDataAutoConfiguration
+      - org.springframework.boot.data.couchbase.autoconfigure.CouchbaseReactiveRepositoriesAutoConfiguration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+cardserver:
+  cdc:
+    enabled: ${CDC_ENABLED:true}
+    seed-nodes: ${COUCHBASE_HOST:localhost}
+    bucket: ${COUCHBASE_BUCKET:cardserver}
+    username: ${COUCHBASE_USERNAME:Administrator}
+    password: ${COUCHBASE_PASSWORD:password}
+    stream-key: cardserver:domain-events
+    max-stream-length: 10000
+    emit-resync-on-startup: true

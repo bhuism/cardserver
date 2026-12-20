@@ -1,0 +1,27 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: sse-stream-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/cardserver}
+
+cardserver:
+  security:
+    client-id: ${KEYCLOAK_CLIENT_ID:cardserver}
+    player-id-claim: ${PLAYER_ID_CLAIM:sub}
+  sse:
+    stream-key: cardserver:domain-events
+    poll-interval: 250ms
+    heartbeat-interval: 20s
+    jwt-expiry-buffer: 10s
+    backpressure-buffer-size: 256
+    batch-size: 100

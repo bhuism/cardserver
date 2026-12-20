@@ -1,0 +1,426 @@
+openapi: 3.0.3
+info:
+  title: Cardserver Domain Query Service API
+  version: 1.0.0
+  description: >
+    Read/query and resync snapshot endpoints for the Klaverjas Cardserver (`domain-query-service`).
+    All `/api/v1/**` endpoints require a Keycloak OIDC/OAuth2 Bearer JWT.
+servers:
+  - url: http://localhost:8082
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Games
+  - name: Booms
+  - name: Users
+  - name: Resync
+  - name: Meta
+
+paths:
+  /api/v1/games:
+    get:
+      tags:
+        - Games
+      operationId: getGames
+      summary: List games for the authenticated player
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: List of sanitized games
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GameDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/games/{gameId}:
+    get:
+      tags:
+        - Games
+      operationId: getGame
+      summary: Get a single sanitized game by ID
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sanitized game
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/booms:
+    get:
+      tags:
+        - Booms
+      operationId: getBooms
+      summary: List booms for the authenticated player
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: List of booms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BoomDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/booms/{boomId}:
+    get:
+      tags:
+        - Booms
+      operationId: getBoom
+      summary: Get a single boom by ID
+      parameters:
+        - name: boomId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Boom details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoomDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/me:
+    get:
+      tags:
+        - Users
+      operationId: getSelf
+      summary: Get the authenticated user's full profile
+      responses:
+        '200':
+          description: Authenticated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/{userId}:
+    get:
+      tags:
+        - Users
+      operationId: getUser
+      summary: Get a user's public profile
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/me/friends:
+    get:
+      tags:
+        - Users
+      operationId: getFriends
+      summary: List public profiles of friends
+      responses:
+        '200':
+          description: List of friend public profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicUserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me/invites:
+    get:
+      tags:
+        - Users
+      operationId: getInvites
+      summary: Get incoming, outgoing, and mutual friend invites
+      responses:
+        '200':
+          description: Invite state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitesDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/resync:
+    get:
+      tags:
+        - Resync
+      operationId: getResyncSnapshot
+      summary: Hydrate or resynchronize full client state
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Full resync snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResyncSnapshotDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /version.json:
+    get:
+      tags:
+        - Meta
+      operationId: version
+      summary: Get service name metadata
+      security: []
+      responses:
+        '200':
+          description: Service metadata map
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid Bearer JWT
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    Suit:
+      type: string
+      enum: [Clubs, Diamonds, Hearts, Spades]
+    Card:
+      type: string
+      enum:
+        - Ac
+        - Kc
+        - Qc
+        - Jc
+        - Tc
+        - Nc
+        - Ec
+        - Sc
+        - Ad
+        - Kd
+        - Qd
+        - Jd
+        - Td
+        - Nd
+        - Ed
+        - Sd
+        - Ah
+        - Kh
+        - Qh
+        - Jh
+        - Th
+        - Nh
+        - Eh
+        - Sh
+        - As
+        - Ks
+        - Qs
+        - Js
+        - Ts
+        - Ns
+        - Es
+        - Ss
+    GameVariant:
+      type: string
+      enum: [amsterdams, rotterdams, haags]
+    AiRisc:
+      type: string
+      enum: [verylow, low, medium, high, veryhigh]
+    ScreenOrientation:
+      type: string
+      enum: [auto, portrait, landscape]
+    Theme:
+      type: string
+      enum: [auto, light, dark]
+    GameDto:
+      type: object
+      required: [id, version, creator, players, dealer, dealCounter, lastTrickOpen, completed, say, turns, playerCard, roemGeklopt]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        creator: { type: string }
+        players: { type: array, items: { type: string } }
+        dealer: { type: integer, format: int32 }
+        trump: { $ref: '#/components/schemas/Suit', nullable: true }
+        gameVariant: { $ref: '#/components/schemas/GameVariant', nullable: true }
+        aiRisc: { $ref: '#/components/schemas/AiRisc', nullable: true }
+        boomId: { type: string, nullable: true }
+        dealCounter: { type: integer, format: int32 }
+        lastTrickOpen: { type: boolean }
+        completed: { type: boolean }
+        say: { type: object, additionalProperties: { type: boolean } }
+        turns: { type: array, items: { $ref: '#/components/schemas/Card' } }
+        playerCard: { type: object, additionalProperties: { type: integer, format: int32 } }
+        roemGeklopt: { type: array, uniqueItems: true, items: { type: integer, format: int32 } }
+        created: { type: string, format: date-time, nullable: true }
+        updated: { type: string, format: date-time, nullable: true }
+    BoomDto:
+      type: object
+      required: [id, version, creator, players, games, dealer]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        creator: { type: string }
+        players: { type: array, items: { type: string } }
+        games: { type: array, items: { type: string } }
+        dealer: { type: integer, format: int32 }
+        gameVariant: { $ref: '#/components/schemas/GameVariant', nullable: true }
+        aiRisc: { $ref: '#/components/schemas/AiRisc', nullable: true }
+        created: { type: string, format: date-time, nullable: true }
+        updated: { type: string, format: date-time, nullable: true }
+    UserDto:
+      type: object
+      required: [id, version, skipAnimation, autoKnock, invites]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        displayName: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        email: { type: string, format: email, nullable: true }
+        photoURL: { type: string, nullable: true }
+        providerId: { type: string, nullable: true }
+        subject: { type: string, nullable: true }
+        skipAnimation: { type: boolean }
+        gameVariant: { $ref: '#/components/schemas/GameVariant', nullable: true }
+        screenOrientation: { $ref: '#/components/schemas/ScreenOrientation', nullable: true }
+        theme: { $ref: '#/components/schemas/Theme', nullable: true }
+        aiRisc: { $ref: '#/components/schemas/AiRisc', nullable: true }
+        autoKnock: { type: boolean }
+        invites: { type: array, uniqueItems: true, items: { type: string } }
+        lastLogin: { type: string, format: date-time, nullable: true }
+        created: { type: string, format: date-time, nullable: true }
+        updated: { type: string, format: date-time, nullable: true }
+    PublicUserDto:
+      type: object
+      required: [id, version]
+      properties:
+        id: { type: string }
+        version: { type: integer, format: int64 }
+        displayName: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        photoURL: { type: string, nullable: true }
+    InvitesDto:
+      type: object
+      required: [incoming, outgoing, friends]
+      properties:
+        incoming: { type: array, uniqueItems: true, items: { type: string } }
+        outgoing: { type: array, uniqueItems: true, items: { type: string } }
+        friends: { type: array, uniqueItems: true, items: { type: string } }
+    ResyncSnapshotDto:
+      type: object
+      required: [self, users, games, booms, invites]
+      properties:
+        self: { $ref: '#/components/schemas/UserDto' }
+        users: { type: array, items: { $ref: '#/components/schemas/PublicUserDto' } }
+        games: { type: array, items: { $ref: '#/components/schemas/GameDto' } }
+        booms: { type: array, items: { $ref: '#/components/schemas/BoomDto' } }
+        invites: { $ref: '#/components/schemas/InvitesDto' }
+        latestEventId: { type: string, nullable: true }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, format: int32 }
+        detail: { type: string }
+        instance: { type: string, format: uri }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }

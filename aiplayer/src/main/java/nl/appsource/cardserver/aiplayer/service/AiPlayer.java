@@ -1,12 +1,12 @@
 package nl.appsource.cardserver.aiplayer.service;
 
 import lombok.extern.slf4j.Slf4j;
-import nl.appsource.cardserver.couchbase.utils.GameEngine;
-import nl.appsource.cardserver.model.AiRisc;
-import nl.appsource.cardserver.model.Card;
-import nl.appsource.cardserver.model.GameVariant;
-import nl.appsource.cardserver.model.Rank;
-import nl.appsource.cardserver.model.Suit;
+import nl.appsource.cardserver.contracts.model.AiRisc;
+import nl.appsource.cardserver.contracts.model.Card;
+import nl.appsource.cardserver.contracts.model.GameVariant;
+import nl.appsource.cardserver.contracts.model.Rank;
+import nl.appsource.cardserver.contracts.model.Suit;
+import nl.appsource.cardserver.documents.engine.GameEngine;
 
 import java.util.Comparator;
 import java.util.List;

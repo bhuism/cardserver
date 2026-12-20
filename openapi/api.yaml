@@ -1,0 +1,1201 @@
+openapi: 3.0.3
+info:
+  title: Cardserver API
+  version: 1.0.0
+  description: >
+    Unified OpenAPI 3.0.3 specification for the Klaverjas Cardserver CQRS + SSE backend
+    (`domain-command-service`, `domain-query-service`, and `sse-stream-service`).
+    All `/api/v1/**` endpoints require a Keycloak OIDC/OAuth2 Bearer JWT.
+servers:
+  - url: http://localhost:8081
+    description: domain-command-service (local)
+  - url: http://localhost:8082
+    description: domain-query-service (local)
+  - url: http://localhost:8083
+    description: sse-stream-service (local)
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: User onboarding and login synchronization (domain-command-service)
+  - name: Games
+    description: Game lifecycle, gameplay events, and queries
+  - name: Booms
+    description: Boom (16-game tournament) lifecycle and queries
+  - name: Users
+    description: User profiles, preferences, friends, invites, and ephemeral messages
+  - name: Feedback
+    description: Player feedback submission (domain-command-service)
+  - name: Resync
+    description: Full state hydration and resync snapshots (domain-query-service)
+  - name: Stream
+    description: Real-time Server-Sent Events stream (sse-stream-service)
+  - name: Meta
+    description: Service metadata endpoints
+
+paths:
+  /api/v1/auth/load-user:
+    post:
+      tags:
+        - Auth
+      operationId: loadUser
+      summary: Load or initialize the authenticated user profile from JWT claims
+      description: >
+        Creates the user document on first login or updates `lastLogin` and profile metadata
+        on subsequent logins. Served by `domain-command-service`.
+      responses:
+        '200':
+          description: Loaded or created user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/games:
+    get:
+      tags:
+        - Games
+      operationId: getGames
+      summary: List games for the authenticated player
+      description: >
+        Returns games where the authenticated player is a participant or creator.
+        Unplayed opponent cards in `playerCard` are stripped while `completed` is false.
+        Served by `domain-query-service`.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of games to return (clamped to 1..200)
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: List of sanitized games
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GameDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Games
+      operationId: createGame
+      summary: Create a new 4-player game
+      description: Creates a new Klaverjas game. Served by `domain-command-service`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGameRequest'
+      responses:
+        '201':
+          description: Created game
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/games/{gameId}:
+    get:
+      tags:
+        - Games
+      operationId: getGame
+      summary: Get a single game by ID
+      description: >
+        Returns a sanitized game for the authenticated player.
+        Served by `domain-query-service`.
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sanitized game
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Games
+      operationId: deleteGame
+      summary: Delete a game
+      description: Deletes a game (creator only). Served by `domain-command-service`.
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Game deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/games/{gameId}/events:
+    post:
+      tags:
+        - Games
+      operationId: submitGameEvent
+      summary: Submit a gameplay event (bid, play card, claim roem/verzaken, toggle last trick)
+      description: >
+        Validates player membership and publishes a `GameEventCommand` to the Redis Stream
+        consumed by `gameengine`. Served by `domain-command-service`.
+      parameters:
+        - name: gameId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GameEventCommand'
+      responses:
+        '202':
+          description: Gameplay event accepted for asynchronous processing
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/booms:
+    get:
+      tags:
+        - Booms
+      operationId: getBooms
+      summary: List booms for the authenticated player
+      description: Served by `domain-query-service`.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of booms to return (clamped to 1..200)
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: List of booms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BoomDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Booms
+      operationId: createBoom
+      summary: Create a new 4-player boom
+      description: Served by `domain-command-service`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBoomRequest'
+      responses:
+        '201':
+          description: Created boom
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoomDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/booms/{boomId}:
+    get:
+      tags:
+        - Booms
+      operationId: getBoom
+      summary: Get a single boom by ID
+      description: Served by `domain-query-service`.
+      parameters:
+        - name: boomId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Boom details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoomDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/booms/{boomId}/play:
+    post:
+      tags:
+        - Booms
+      operationId: playBoom
+      summary: Start or continue the next game in a boom
+      description: Served by `domain-command-service`.
+      parameters:
+        - name: boomId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Active or newly created game for the boom
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/users/me:
+    get:
+      tags:
+        - Users
+      operationId: getSelf
+      summary: Get the authenticated user's full profile
+      description: Served by `domain-query-service`.
+      responses:
+        '200':
+          description: Full profile of the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/{userId}:
+    get:
+      tags:
+        - Users
+      operationId: getUser
+      summary: Get a user's public profile
+      description: >
+        Returns only non-PII public fields (`id`, `version`, `displayName`, `name`, `photoURL`).
+        Served by `domain-query-service`.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/me/friends:
+    get:
+      tags:
+        - Users
+      operationId: getFriends
+      summary: List public profiles of the authenticated user's friends
+      description: Served by `domain-query-service`.
+      responses:
+        '200':
+          description: List of friend public profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicUserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/me/invites:
+    get:
+      tags:
+        - Users
+      operationId: getInvites
+      summary: Get incoming, outgoing, and mutual friend invite IDs
+      description: Served by `domain-query-service`.
+      responses:
+        '200':
+          description: Invite state for the authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitesDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Users
+      operationId: createInvite
+      summary: Send or accept a friend invite by search string
+      description: Served by `domain-command-service`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInviteRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/users/me/invites/{targetUserId}:
+    delete:
+      tags:
+        - Users
+      operationId: deleteInvite
+      summary: Remove a friend or cancel an invite
+      description: Served by `domain-command-service`.
+      parameters:
+        - name: targetUserId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/users/me/preferences:
+    put:
+      tags:
+        - Users
+      operationId: updatePreferences
+      summary: Update the authenticated user's display name and game preferences
+      description: Served by `domain-command-service`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePreferencesRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/users/messages:
+    post:
+      tags:
+        - Users
+      operationId: sendMessage
+      summary: Send an ephemeral message to one or more recipient user IDs
+      description: >
+        Publishes a `MESSAGE` `EventEnvelope` to Redis Streams for real-time SSE delivery.
+        Served by `domain-command-service`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserMessageDto'
+      responses:
+        '202':
+          description: Message accepted for SSE delivery
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/feedback:
+    post:
+      tags:
+        - Feedback
+      operationId: createFeedback
+      summary: Submit player feedback
+      description: Served by `domain-command-service`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFeedbackRequest'
+      responses:
+        '201':
+          description: Created feedback record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/resync:
+    get:
+      tags:
+        - Resync
+      operationId: getResyncSnapshot
+      summary: Hydrate or resynchronize full client state
+      description: >
+        Returns the authenticated user's profile, public profiles of friends, sanitized games,
+        booms, and invites with their Couchbase CAS versions. Served by `domain-query-service`.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of games and booms to include (clamped to 1..200)
+          schema:
+            type: integer
+            format: int32
+            default: 50
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: Full resync snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResyncSnapshotDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/stream/events:
+    get:
+      tags:
+        - Stream
+      operationId: streamEvents
+      summary: Subscribe to real-time Server-Sent Events
+      description: >
+        Streams filtered and sanitized `EventEnvelope` JSON payloads as `text/event-stream`.
+        Supports `Last-Event-ID` replay; emits an envelope with `operation = RESYNC` if the
+        requested ID was evicted from the Redis Stream. Emits keep-alive heartbeat comments
+        every 20 seconds and closes cleanly before JWT `exp`. Served by `sse-stream-service`.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Last received Redis Stream event ID for replay after reconnect
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Server-Sent Events stream of `EventEnvelope` records
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/EventEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /version.json:
+    get:
+      tags:
+        - Meta
+      operationId: version
+      summary: Get service name metadata
+      description: Public endpoint returning the service identifier. Served by `domain-query-service`.
+      security: []
+      responses:
+        '200':
+          description: Service metadata map
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Invalid request payload or parameters
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: Missing or invalid Bearer JWT
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: Authenticated user is not authorized for this resource
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: Optimistic locking / CAS version conflict; refresh and retry
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    Suit:
+      type: string
+      enum:
+        - Clubs
+        - Diamonds
+        - Hearts
+        - Spades
+
+    Card:
+      type: string
+      enum:
+        - Ac
+        - Kc
+        - Qc
+        - Jc
+        - Tc
+        - Nc
+        - Ec
+        - Sc
+        - Ad
+        - Kd
+        - Qd
+        - Jd
+        - Td
+        - Nd
+        - Ed
+        - Sd
+        - Ah
+        - Kh
+        - Qh
+        - Jh
+        - Th
+        - Nh
+        - Eh
+        - Sh
+        - As
+        - Ks
+        - Qs
+        - Js
+        - Ts
+        - Ns
+        - Es
+        - Ss
+
+    GameVariant:
+      type: string
+      enum:
+        - amsterdams
+        - rotterdams
+        - haags
+
+    AiRisc:
+      type: string
+      enum:
+        - verylow
+        - low
+        - medium
+        - high
+        - veryhigh
+
+    ScreenOrientation:
+      type: string
+      enum:
+        - auto
+        - portrait
+        - landscape
+
+    Theme:
+      type: string
+      enum:
+        - auto
+        - light
+        - dark
+
+    GameEventType:
+      type: string
+      enum:
+        - play_card
+        - open_last_trick
+        - close_last_trick
+        - claim_roem
+        - say
+        - claim_verzaken
+
+    EntityType:
+      type: string
+      enum:
+        - GAME
+        - BOOM
+        - USER
+        - MESSAGE
+
+    OperationType:
+      type: string
+      enum:
+        - UPSERT
+        - DELETE
+        - RESYNC
+
+    GameDto:
+      type: object
+      required:
+        - id
+        - version
+        - creator
+        - players
+        - dealer
+        - dealCounter
+        - lastTrickOpen
+        - completed
+        - say
+        - turns
+        - playerCard
+        - roemGeklopt
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          format: int64
+          description: Couchbase CAS version
+        creator:
+          type: string
+        players:
+          type: array
+          items:
+            type: string
+        dealer:
+          type: integer
+          format: int32
+        trump:
+          $ref: '#/components/schemas/Suit'
+          nullable: true
+        gameVariant:
+          $ref: '#/components/schemas/GameVariant'
+          nullable: true
+        aiRisc:
+          $ref: '#/components/schemas/AiRisc'
+          nullable: true
+        boomId:
+          type: string
+          nullable: true
+        dealCounter:
+          type: integer
+          format: int32
+        lastTrickOpen:
+          type: boolean
+        completed:
+          type: boolean
+        say:
+          type: object
+          additionalProperties:
+            type: boolean
+          description: Map of player seat index (as string key) to bid decision (true = play, false = pass)
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+        playerCard:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+          description: >
+            Map of Card code to owning player seat index (0..3).
+            While `completed` is false, only includes the authenticated player's cards and cards already in `turns`.
+        roemGeklopt:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            format: int32
+        created:
+          type: string
+          format: date-time
+          nullable: true
+        updated:
+          type: string
+          format: date-time
+          nullable: true
+
+    BoomDto:
+      type: object
+      required:
+        - id
+        - version
+        - creator
+        - players
+        - games
+        - dealer
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          format: int64
+          description: Couchbase CAS version
+        creator:
+          type: string
+        players:
+          type: array
+          items:
+            type: string
+        games:
+          type: array
+          items:
+            type: string
+        dealer:
+          type: integer
+          format: int32
+        gameVariant:
+          $ref: '#/components/schemas/GameVariant'
+          nullable: true
+        aiRisc:
+          $ref: '#/components/schemas/AiRisc'
+          nullable: true
+        created:
+          type: string
+          format: date-time
+          nullable: true
+        updated:
+          type: string
+          format: date-time
+          nullable: true
+
+    UserDto:
+      type: object
+      required:
+        - id
+        - version
+        - skipAnimation
+        - autoKnock
+        - invites
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          format: int64
+          description: Couchbase CAS version
+        displayName:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        photoURL:
+          type: string
+          nullable: true
+        providerId:
+          type: string
+          nullable: true
+        subject:
+          type: string
+          nullable: true
+        skipAnimation:
+          type: boolean
+        gameVariant:
+          $ref: '#/components/schemas/GameVariant'
+          nullable: true
+        screenOrientation:
+          $ref: '#/components/schemas/ScreenOrientation'
+          nullable: true
+        theme:
+          $ref: '#/components/schemas/Theme'
+          nullable: true
+        aiRisc:
+          $ref: '#/components/schemas/AiRisc'
+          nullable: true
+        autoKnock:
+          type: boolean
+        invites:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        lastLogin:
+          type: string
+          format: date-time
+          nullable: true
+        created:
+          type: string
+          format: date-time
+          nullable: true
+        updated:
+          type: string
+          format: date-time
+          nullable: true
+
+    PublicUserDto:
+      type: object
+      required:
+        - id
+        - version
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          format: int64
+          description: Couchbase CAS version
+        displayName:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        photoURL:
+          type: string
+          nullable: true
+
+    InvitesDto:
+      type: object
+      required:
+        - incoming
+        - outgoing
+        - friends
+      properties:
+        incoming:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        outgoing:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        friends:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+
+    FeedbackDto:
+      type: object
+      required:
+        - id
+        - version
+        - creator
+        - text
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          format: int64
+        creator:
+          type: string
+        text:
+          type: string
+        created:
+          type: string
+          format: date-time
+          nullable: true
+
+    UserMessageDto:
+      type: object
+      required:
+        - recipients
+        - message
+      properties:
+        senderId:
+          type: string
+          nullable: true
+        recipients:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+        message:
+          type: string
+          minLength: 1
+
+    ResyncSnapshotDto:
+      type: object
+      required:
+        - self
+        - users
+        - games
+        - booms
+        - invites
+      properties:
+        self:
+          $ref: '#/components/schemas/UserDto'
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicUserDto'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameDto'
+        booms:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoomDto'
+        invites:
+          $ref: '#/components/schemas/InvitesDto'
+        latestEventId:
+          type: string
+          nullable: true
+
+    CreateGameRequest:
+      type: object
+      required:
+        - players
+      properties:
+        players:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+
+    CreateBoomRequest:
+      type: object
+      required:
+        - players
+      properties:
+        players:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+
+    GameEventCommand:
+      type: object
+      required:
+        - gameId
+        - userId
+        - eventType
+        - executionTime
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          nullable: true
+        gameId:
+          type: string
+          minLength: 1
+        userId:
+          type: string
+          minLength: 1
+        eventType:
+          $ref: '#/components/schemas/GameEventType'
+        card:
+          $ref: '#/components/schemas/Card'
+          nullable: true
+        say:
+          type: boolean
+          nullable: true
+        executionTime:
+          type: integer
+          format: int64
+
+    UpdatePreferencesRequest:
+      type: object
+      required:
+        - displayName
+        - skipAnimation
+        - gameVariant
+        - screenOrientation
+        - theme
+        - aiRisc
+        - autoKnock
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+        skipAnimation:
+          type: boolean
+        gameVariant:
+          $ref: '#/components/schemas/GameVariant'
+        screenOrientation:
+          $ref: '#/components/schemas/ScreenOrientation'
+        theme:
+          $ref: '#/components/schemas/Theme'
+        aiRisc:
+          $ref: '#/components/schemas/AiRisc'
+        autoKnock:
+          type: boolean
+
+    CreateInviteRequest:
+      type: object
+      required:
+        - searchString
+      properties:
+        searchString:
+          type: string
+          minLength: 5
+          maxLength: 255
+
+    CreateFeedbackRequest:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+
+    EventEnvelope:
+      type: object
+      required:
+        - eventId
+        - operation
+        - version
+      properties:
+        eventId:
+          type: string
+          description: Redis Stream entry ID (use as Last-Event-ID on reconnect)
+        entityType:
+          $ref: '#/components/schemas/EntityType'
+          nullable: true
+        entityId:
+          type: string
+          nullable: true
+        operation:
+          $ref: '#/components/schemas/OperationType'
+        version:
+          type: integer
+          format: int64
+          description: Couchbase CAS version
+        payload:
+          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/GameDto'
+            - $ref: '#/components/schemas/BoomDto'
+            - $ref: '#/components/schemas/UserDto'
+            - $ref: '#/components/schemas/PublicUserDto'
+            - $ref: '#/components/schemas/UserMessageDto'
+
+    ProblemDetail:
+      type: object
+      description: RFC 7807 Problem Details for HTTP APIs
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
