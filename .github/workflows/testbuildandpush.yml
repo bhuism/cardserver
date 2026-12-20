@@ -96,12 +96,12 @@ jobs:
     name: Rollout Restart
     needs: manifest
     if: success() && github.event_name != 'pull_request'
-    runs-on: ubuntu-22.04-arm
+    runs-on: ubuntu-latest
     steps:
       - name: Rollout Restart Deployments
         uses: actions-hub/kubectl@master
         env:
           KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
         with:
-          args: -n cardserver rollout restart deployment cardserver-aiplayer cardserver-cdc-publisher-service cardserver-domain-command-service cardserver-domain-query-service cardserver-gameengine cardserver-sse-stream-service
+          args: -n cardserver2 rollout restart deployment cardserver-aiplayer cardserver-cdc-publisher-service cardserver-domain-command-service cardserver-domain-query-service cardserver-gameengine cardserver-sse-stream-service
 
