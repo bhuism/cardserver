@@ -108,6 +108,26 @@ class AiPlayerApplicationTests {
     }
 
     @Test
+    void testInterruptDuringStartup() throws Exception {
+        final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Thread mainThread = new Thread(() -> {
+            AiPlayerApplication.main(new String[]{
+                "--spring.main.banner-mode=off",
+                "--spring.profiles.active=citest",
+                "--spring.data.redis.host=localhost",
+                "--spring.data.redis.port=6379"
+            });
+            finished.set(true);
+        });
+
+        mainThread.start();
+        Thread.sleep(200); // interrupt while Spring is definitely still starting!
+        mainThread.interrupt();
+        mainThread.join(3000);
+        org.junit.jupiter.api.Assertions.assertFalse(mainThread.isAlive());
+    }
+
+    @Test
     void mainStartsAndStopsWhenContextCloses() throws Exception {
         final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
         final Thread mainThread = new Thread(() -> {
