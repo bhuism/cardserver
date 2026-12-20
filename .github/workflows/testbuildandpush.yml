@@ -5,7 +5,11 @@ env:
 
 on:
   push:
+    paths-ignore:
+      - 'charts/**'
   pull_request:
+    paths-ignore:
+      - 'charts/**'
   workflow_dispatch:
 
 concurrency:
