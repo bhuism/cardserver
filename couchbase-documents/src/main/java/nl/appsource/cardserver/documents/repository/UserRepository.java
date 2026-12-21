@@ -18,6 +18,12 @@ public interface UserRepository extends ReactiveCouchbaseRepository<User, String
 
     Mono<User> findBySubject(String subject);
 
+    @Query(value = "#{#n1ql.selectEntity} WHERE #{#n1ql.filter} AND subject = $subject", readonly = true)
+    Flux<User> findAllBySubject(String subject);
+
+    @Query(value = "#{#n1ql.selectEntity} WHERE #{#n1ql.filter} AND LOWER(email) = LOWER($email)", readonly = true)
+    Flux<User> findAllByEmailIgnoreCase(String email);
+
     @Query(value = "SELECT meta(#{#n1ql.bucket}).id FROM #{#n1ql.bucket} WHERE #{#n1ql.filter} AND meta(#{#n1ql.bucket}).id != $userId AND ANY inv IN invites SATISFIES inv = $userId END ORDER BY updated DESC", readonly = true)
     Flux<String> findIncomingInvites(String userId);
 

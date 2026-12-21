@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.ReactiveHashOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -57,7 +58,7 @@ class UserCommandServiceAndResolverTest {
             .expectNext("legacy-doc-id")
             .verifyComplete();
 
-        verify(userRepository, never()).findBySubject(any());
+        verify(userRepository, never()).findAllBySubject(any());
     }
 
     @Test
@@ -72,7 +73,7 @@ class UserCommandServiceAndResolverTest {
         user.setSubject("kc-sub-2");
 
         when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2")).thenReturn(Mono.empty());
-        when(userRepository.findBySubject("kc-sub-2")).thenReturn(Mono.just(user));
+        when(userRepository.findAllBySubject("kc-sub-2")).thenReturn(Flux.just(user));
         when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "legacy-doc-2")).thenReturn(Mono.just(true));
 
         StepVerifier.create(resolver.resolvePlayerId(jwt))
@@ -91,15 +92,16 @@ class UserCommandServiceAndResolverTest {
             .build();
 
         when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-sub-3")).thenReturn(Mono.empty());
-        when(userRepository.findBySubject("new-sub-3")).thenReturn(Mono.empty());
+        when(userRepository.findAllBySubject("new-sub-3")).thenReturn(Flux.empty());
+        when(userRepository.findAllByEmailIgnoreCase("new@example.com")).thenReturn(Flux.empty());
         when(userRepository.findById("new-sub-3")).thenReturn(Mono.empty());
-        when(userRepository.findByEmail("new@example.com")).thenReturn(Mono.empty());
 
         StepVerifier.create(resolver.resolvePlayerId(jwt))
             .expectNext("new-sub-3")
             .verifyComplete();
 
         verify(hashOps, never()).put(any(), any(), any());
+        verify(hashOps, never()).putIfAbsent(any(), any(), any());
     }
 
     @Test
@@ -116,9 +118,8 @@ class UserCommandServiceAndResolverTest {
         legacyUser.setEmail("legacy@example.com");
         legacyUser.setDisplayName("Legacy");
 
-        when(userRepository.findBySubject("kc-sub-legacy")).thenReturn(Mono.empty());
-        when(userRepository.findById("kc-sub-legacy")).thenReturn(Mono.empty());
-        when(userRepository.findByEmail("legacy@example.com")).thenReturn(Mono.just(legacyUser));
+        when(userRepository.findAllBySubject("kc-sub-legacy")).thenReturn(Flux.empty());
+        when(userRepository.findAllByEmailIgnoreCase("legacy@example.com")).thenReturn(Flux.just(legacyUser));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-legacy", "legacy-doc-id-99"))
             .thenReturn(Mono.just(true));
@@ -146,11 +147,11 @@ class UserCommandServiceAndResolverTest {
             .claim("name", "Brand New")
             .build();
 
-        when(userRepository.findBySubject("brand-new-sub")).thenReturn(Mono.empty());
+        when(userRepository.findAllBySubject("brand-new-sub")).thenReturn(Flux.empty());
+        when(userRepository.findAllByEmailIgnoreCase("brandnew@example.com")).thenReturn(Flux.empty());
         when(userRepository.findById("brand-new-sub")).thenReturn(Mono.empty());
-        when(userRepository.findByEmail("brandnew@example.com")).thenReturn(Mono.empty());
         when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub"))
+        when(hashOps.putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub"))
             .thenReturn(Mono.just(true));
 
         StepVerifier.create(userCommandService.loadUser(jwt))
@@ -161,7 +162,7 @@ class UserCommandServiceAndResolverTest {
             })
             .verifyComplete();
 
-        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub");
+        verify(hashOps).putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub");
     }
 
     @Test
@@ -179,9 +180,8 @@ class UserCommandServiceAndResolverTest {
         legacyUser.setEmail("migrated@example.com");
         legacyUser.setDisplayName("Migrated");
 
-        when(userRepository.findBySubject("new-kc-sub")).thenReturn(Mono.empty());
-        when(userRepository.findById("new-kc-sub")).thenReturn(Mono.empty());
-        when(userRepository.findByEmail("migrated@example.com")).thenReturn(Mono.just(legacyUser));
+        when(userRepository.findAllBySubject("new-kc-sub")).thenReturn(Flux.empty());
+        when(userRepository.findAllByEmailIgnoreCase("migrated@example.com")).thenReturn(Flux.just(legacyUser));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-kc-sub", "legacy-doc-id-42"))
             .thenReturn(Mono.just(true));

@@ -68,16 +68,19 @@ public class RedisStreamEventPublisher {
         final ReactiveRedisConnection connection,
         final EventEnvelope<?> envelope
     ) {
+        final String documentId = envelope.entityId();
         if (envelope.payload() instanceof UserDto userDto
             && userDto.subject() != null && !userDto.subject().isBlank()
-            && userDto.id() != null && !userDto.id().isBlank()) {
-            return connection.hashCommands().hSet(
-                ByteBuffer.wrap(RedisStreams.USER_SUBJECT_TO_ID_KEY.getBytes(StandardCharsets.UTF_8)),
-                ByteBuffer.wrap(userDto.subject().getBytes(StandardCharsets.UTF_8)),
-                ByteBuffer.wrap(userDto.id().getBytes(StandardCharsets.UTF_8))
-            )
+            && documentId != null && !documentId.isBlank()) {
+            final ByteBuffer key = ByteBuffer.wrap(RedisStreams.USER_SUBJECT_TO_ID_KEY.getBytes(StandardCharsets.UTF_8));
+            final ByteBuffer field = ByteBuffer.wrap(userDto.subject().getBytes(StandardCharsets.UTF_8));
+            final ByteBuffer value = ByteBuffer.wrap(documentId.getBytes(StandardCharsets.UTF_8));
+            final Mono<Boolean> writeOp = userDto.subject().equals(documentId)
+                ? connection.hashCommands().hSetNX(key, field, value)
+                : connection.hashCommands().hSet(key, field, value);
+            return writeOp
                 .onErrorResume(ex -> {
-                    LOG.warn("Failed to cache user subject mapping for subject {} -> {}", userDto.subject(), userDto.id(), ex);
+                    LOG.warn("Failed to cache user subject mapping for subject {} -> {}", userDto.subject(), documentId, ex);
                     return Mono.empty();
                 })
                 .then();

@@ -115,4 +115,49 @@ class RedisStreamEventPublisherTest {
         assertEquals("legacy-user-1", StandardCharsets.UTF_8.decode(valueCaptor.getValue()).toString());
         verify(connection).close();
     }
+
+    @Test
+    void cachesEnvelopeDocumentIdAndUsesHSetNxWhenDocumentIdEqualsSubject() {
+        final ReactiveRedisConnectionFactory connectionFactory = mock(ReactiveRedisConnectionFactory.class);
+        final ReactiveRedisConnection connection = mock(ReactiveRedisConnection.class);
+        final ReactiveStreamCommands streamCommands = mock(ReactiveStreamCommands.class);
+        final ReactiveHashCommands hashCommands = mock(ReactiveHashCommands.class);
+
+        when(connectionFactory.getReactiveConnection()).thenReturn(connection);
+        when(connection.streamCommands()).thenReturn(streamCommands);
+        when(connection.hashCommands()).thenReturn(hashCommands);
+        when(hashCommands.hSetNX(any(ByteBuffer.class), any(ByteBuffer.class), any(ByteBuffer.class)))
+            .thenReturn(Mono.just(true));
+        when(streamCommands.xAdd(any(ByteBufferRecord.class), any(RedisStreamCommands.XAddOptions.class)))
+            .thenReturn(Mono.just(RecordId.of("1700000000002-0")));
+
+        final CdcProperties properties = new CdcProperties();
+        properties.setStreamKey(RedisStreams.DOMAIN_EVENTS);
+        properties.setMaxStreamLength(5000L);
+
+        final EventEnvelopeCodec codec = new EventEnvelopeCodec(JsonMapper.builder().build());
+        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(connectionFactory, codec, properties);
+
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final UserDto user = new UserDto(
+            "kc-sub-2", 6L, "Bob", "Bob", "bob@example.com", null, "keycloak", "kc-sub-2",
+            false, GameVariant.ROTTERDAMS, ScreenOrientation.AUTO, Theme.DARK, AiRisc.MEDIUM, false,
+            Set.of(), now, now, now
+        );
+        final EventEnvelope<UserDto> envelope = new EventEnvelope<>("evt-3", EntityType.USER, "kc-sub-2", OperationType.UPSERT, 6L, user);
+
+        StepVerifier.create(publisher.publish(envelope))
+            .assertNext(id -> assertEquals("1700000000002-0", id.getValue()))
+            .verifyComplete();
+
+        final ArgumentCaptor<ByteBuffer> keyCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
+        final ArgumentCaptor<ByteBuffer> fieldCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
+        final ArgumentCaptor<ByteBuffer> valueCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
+        verify(hashCommands).hSetNX(keyCaptor.capture(), fieldCaptor.capture(), valueCaptor.capture());
+
+        assertEquals(RedisStreams.USER_SUBJECT_TO_ID_KEY, StandardCharsets.UTF_8.decode(keyCaptor.getValue()).toString());
+        assertEquals("kc-sub-2", StandardCharsets.UTF_8.decode(fieldCaptor.getValue()).toString());
+        assertEquals("kc-sub-2", StandardCharsets.UTF_8.decode(valueCaptor.getValue()).toString());
+        verify(connection).close();
+    }
 }

@@ -11,6 +11,7 @@ import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.ScreenOrientation;
 import nl.appsource.cardserver.contracts.model.Theme;
+import org.springframework.data.annotation.TypeAlias;
 import org.springframework.data.couchbase.core.index.CompositeQueryIndex;
 import org.springframework.data.couchbase.core.index.QueryIndexed;
 import org.springframework.data.couchbase.core.mapping.Document;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Document
+@TypeAlias("nl.appsource.cardserver.model.User")
 @CompositeQueryIndex(fields = {"email", "updated DESC"})
 @CompositeQueryIndex(fields = {"name", "updated DESC"})
 @CompositeQueryIndex(fields = {"displayName", "updated DESC"})

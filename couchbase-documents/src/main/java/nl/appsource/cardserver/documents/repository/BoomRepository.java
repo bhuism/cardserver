@@ -18,7 +18,7 @@ public interface BoomRepository extends ReactiveCouchbaseRepository<Boom, String
 
     @Query(value = "SELECT EXISTS(SELECT RAW true "
         + "FROM #{#n1ql.bucket} AS b USE KEYS $1 "
-        + "WHERE b._class = 'nl.appsource.cardserver.documents.entity.Boom' "
+        + "WHERE b._class = 'nl.appsource.cardserver.model.Boom' "
         + "AND ARRAY_LENGTH(b.games) = 16 "
         + "AND NOT EXISTS ("
         + "    SELECT 1 "

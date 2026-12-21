@@ -45,7 +45,7 @@ class CouchbasePlayerIdResolverTest {
             .expectNext("cb-user-1")
             .verifyComplete();
 
-        verify(userRepository, never()).findBySubject(any());
+        verify(userRepository, never()).findAllBySubject(any());
     }
 
     @Test
@@ -56,7 +56,7 @@ class CouchbasePlayerIdResolverTest {
         user.setSubject("kc-sub");
 
         when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub")).thenReturn(Mono.empty());
-        when(userRepository.findBySubject("kc-sub")).thenReturn(Mono.just(user));
+        when(userRepository.findAllBySubject("kc-sub")).thenReturn(Flux.just(user));
         when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub", "cb-user-2")).thenReturn(Mono.just(true));
 
         StepVerifier.create(resolver.resolvePlayerId(jwt))
@@ -72,6 +72,10 @@ class CouchbasePlayerIdResolverTest {
         legacyUser.setId("legacy-doc-1");
         legacyUser.setSubject("kc-sub-1");
 
+        final User duplicateSubUser = new User();
+        duplicateSubUser.setId("kc-sub-1");
+        duplicateSubUser.setSubject("kc-sub-1");
+
         final User directUser = new User();
         directUser.setId("kc-sub-2");
         directUser.setSubject("kc-sub-2");
@@ -79,15 +83,16 @@ class CouchbasePlayerIdResolverTest {
         final User aiUser = new User();
         aiUser.setId("ai-user-1");
 
-        when(userRepository.findAll()).thenReturn(Flux.just(legacyUser, directUser, aiUser));
+        when(userRepository.findAll()).thenReturn(Flux.just(legacyUser, duplicateSubUser, directUser, aiUser));
         when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "legacy-doc-1")).thenReturn(Mono.just(true));
-        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2")).thenReturn(Mono.just(true));
+        when(hashOps.putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2")).thenReturn(Mono.just(true));
 
         StepVerifier.create(resolver.warmCache())
             .expectNext(2L)
             .verifyComplete();
 
         verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "legacy-doc-1");
-        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2");
+        verify(hashOps).putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2");
+        verify(hashOps, never()).putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "kc-sub-1");
     }
 }

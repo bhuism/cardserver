@@ -6,6 +6,7 @@ import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.mapper.UserDocumentMapper;
+import nl.appsource.cardserver.documents.repository.UserLookup;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.webflux.ConflictException;
@@ -45,11 +46,12 @@ public class UserCommandService {
         final String email = emailOpt.orElse(fallbackId + "@unknown.local");
         final Instant now = Instant.now();
 
-        final Mono<User> existingUser = (subject != null && !subject.isBlank()
-            ? userRepository.findBySubject(subject)
-            : Mono.<User>empty())
-            .switchIfEmpty(Mono.defer(() -> userRepository.findById(fallbackId)))
-            .switchIfEmpty(Mono.defer(() -> emailOpt.map(userRepository::findByEmail).orElseGet(Mono::empty)));
+        final Mono<User> existingUser = UserLookup.findCanonicalUser(
+            userRepository,
+            subject,
+            emailOpt.orElse(null),
+            fallbackId
+        );
 
         return existingUser
             .flatMap(existing -> {

@@ -10,6 +10,7 @@ import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.Suit;
+import org.springframework.data.annotation.TypeAlias;
 import org.springframework.data.couchbase.core.index.CompositeQueryIndex;
 import org.springframework.data.couchbase.core.index.QueryIndexed;
 import org.springframework.data.couchbase.core.mapping.Document;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 @Document
+@TypeAlias("nl.appsource.cardserver.model.Game")
 @CompositeQueryIndex(fields = {"creator", "updated DESC"})
 @CompositeQueryIndex(fields = {"boomId", "updated DESC"})
 @Getter

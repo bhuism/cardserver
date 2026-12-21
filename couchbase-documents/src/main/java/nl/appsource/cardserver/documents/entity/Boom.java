@@ -8,6 +8,7 @@ import lombok.Setter;
 import lombok.ToString;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.GameVariant;
+import org.springframework.data.annotation.TypeAlias;
 import org.springframework.data.couchbase.core.index.CompositeQueryIndex;
 import org.springframework.data.couchbase.core.index.QueryIndexed;
 import org.springframework.data.couchbase.core.mapping.Document;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Document
+@TypeAlias("nl.appsource.cardserver.model.Boom")
 @CompositeQueryIndex(fields = {"creator", "updated DESC"})
 @Getter
 @Setter
