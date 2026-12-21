@@ -45,9 +45,9 @@ The `values.yaml` file exposes configuration options for the suite:
 | `REDIS_PORT` | Port of the Redis instance | `6379` |
 | `COUCHBASE_HOST` | Couchbase connection host/DNS name | `couchbase-0.couchbase-main...,couchbase-1...,couchbase-2...` |
 | `COUCHBASE_BUCKET` | Couchbase bucket name (used by Spring Boot apps) | `cardserver` |
-| `KEYCLOAK_ISSUER_URI` | Keycloak OpenID Connect issuer URL (used by Spring Security) | `https://auth.impl.nl/realms/cardserver` |
-| `AUTH_ISSUER_URI` | Keycloak OpenID Connect issuer URL alias | `https://auth.impl.nl/realms/cardserver` |
-| `AUTH_JWK_SET_URI` | OpenID Connect JWK set URL | `https://auth.impl.nl/realms/cardserver/protocol/openid-connect/certs` |
+| `KEYCLOAK_ISSUER_URI` | Keycloak OpenID Connect issuer URL (used by Spring Security) | `https://auth.impl.nl/realms/klaversjassen` |
+| `AUTH_ISSUER_URI` | Keycloak OpenID Connect issuer URL alias | `https://auth.impl.nl/realms/klaversjassen` |
+| `AUTH_JWK_SET_URI` | OpenID Connect JWK set URL | `https://auth.impl.nl/realms/klaversjassen/protocol/openid-connect/certs` |
 
 ### Shared Secrets (`secrets.credentials`)
 
