@@ -28,15 +28,15 @@ public class BoomQueryController implements BoomQueryApi {
     }
 
     @Override
-    public Flux<BoomDto> getBooms(final Jwt jwt, final int limit) {
+    public Flux<BoomDto> getBooms(final Integer limit, final Jwt jwt) {
         final String playerId = claimExtractor.extractPlayerId(jwt);
-        final int safeLimit = Math.max(1, Math.min(limit, 200));
+        final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
         return boomRepository.findBoomsByUserId(playerId, safeLimit)
             .map(BoomDocumentMapper::toDto);
     }
 
     @Override
-    public Mono<BoomDto> getBoom(final Jwt jwt, final String boomId) {
+    public Mono<BoomDto> getBoom(final String boomId, final Jwt jwt) {
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return boomRepository.findById(boomId)
             .switchIfEmpty(Mono.error(new NotFoundException("Boom not found: " + boomId)))

@@ -21,6 +21,8 @@ class QueryOpenApiSpecTest {
             (Map<String, Map<String, Map<String, Object>>>) spec.get("paths");
 
         assertThat(paths.keySet()).containsExactlyInAnyOrder(
+            "/",
+            "/index.html",
             "/api/v1/games",
             "/api/v1/games/{gameId}",
             "/api/v1/booms",

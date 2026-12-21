@@ -16,28 +16,38 @@ servers:
 security:
   - bearerAuth: []
 tags:
-  - name: Auth
+  - name: AuthCommand
     description: User onboarding and login synchronization (domain-command-service)
-  - name: Games
-    description: Game lifecycle, gameplay events, and queries
-  - name: Booms
-    description: Boom (16-game tournament) lifecycle and queries
-  - name: Users
-    description: User profiles, preferences, friends, invites, and ephemeral messages
-  - name: Feedback
+  - name: GameCommand
+    description: Game creation, deletion, and gameplay events (domain-command-service)
+  - name: GameQuery
+    description: Game queries (domain-query-service)
+  - name: BoomCommand
+    description: Boom creation and progression (domain-command-service)
+  - name: BoomQuery
+    description: Boom queries (domain-query-service)
+  - name: UserCommand
+    description: User preferences, invites, and ephemeral messages (domain-command-service)
+  - name: UserQuery
+    description: User profiles, friends, and invites (domain-query-service)
+  - name: FeedbackCommand
     description: Player feedback submission (domain-command-service)
   - name: Resync
     description: Full state hydration and resync snapshots (domain-query-service)
-  - name: Stream
+  - name: SseStream
     description: Real-time Server-Sent Events stream (sse-stream-service)
-  - name: Meta
-    description: Service metadata endpoints
+  - name: Version
+    description: Service metadata (domain-query-service)
+  - name: Root
+    description: Query service landing page
 
 paths:
   /api/v1/auth/load-user:
     post:
       tags:
-        - Auth
+        - AuthCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: loadUser
       summary: Load or initialize the authenticated user profile from JWT claims
       description: >
@@ -58,7 +68,9 @@ paths:
   /api/v1/games:
     get:
       tags:
-        - Games
+        - GameQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getGames
       summary: List games for the authenticated player
       description: >
@@ -89,7 +101,9 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     post:
       tags:
-        - Games
+        - GameCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: createGame
       summary: Create a new 4-player game
       description: Creates a new Klaverjas game. Served by `domain-command-service`.
@@ -114,7 +128,9 @@ paths:
   /api/v1/games/{gameId}:
     get:
       tags:
-        - Games
+        - GameQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getGame
       summary: Get a single game by ID
       description: >
@@ -141,7 +157,9 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       tags:
-        - Games
+        - GameCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: deleteGame
       summary: Delete a game
       description: Deletes a game (creator only). Served by `domain-command-service`.
@@ -164,7 +182,9 @@ paths:
   /api/v1/games/{gameId}/events:
     post:
       tags:
-        - Games
+        - GameCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: submitGameEvent
       summary: Submit a gameplay event (bid, play card, claim roem/verzaken, toggle last trick)
       description: >
@@ -197,7 +217,9 @@ paths:
   /api/v1/booms:
     get:
       tags:
-        - Booms
+        - BoomQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getBooms
       summary: List booms for the authenticated player
       description: Served by `domain-query-service`.
@@ -225,7 +247,9 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     post:
       tags:
-        - Booms
+        - BoomCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: createBoom
       summary: Create a new 4-player boom
       description: Served by `domain-command-service`.
@@ -250,7 +274,9 @@ paths:
   /api/v1/booms/{boomId}:
     get:
       tags:
-        - Booms
+        - BoomQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getBoom
       summary: Get a single boom by ID
       description: Served by `domain-query-service`.
@@ -277,7 +303,9 @@ paths:
   /api/v1/booms/{boomId}/play:
     post:
       tags:
-        - Booms
+        - BoomCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: playBoom
       summary: Start or continue the next game in a boom
       description: Served by `domain-command-service`.
@@ -306,7 +334,9 @@ paths:
   /api/v1/users/me:
     get:
       tags:
-        - Users
+        - UserQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getSelf
       summary: Get the authenticated user's full profile
       description: Served by `domain-query-service`.
@@ -325,7 +355,7 @@ paths:
   /api/v1/users/{userId}:
     get:
       tags:
-        - Users
+        - UserQuery
       operationId: getUser
       summary: Get a user's public profile
       description: >
@@ -352,7 +382,9 @@ paths:
   /api/v1/users/me/friends:
     get:
       tags:
-        - Users
+        - UserQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getFriends
       summary: List public profiles of the authenticated user's friends
       description: Served by `domain-query-service`.
@@ -371,7 +403,9 @@ paths:
   /api/v1/users/me/invites:
     get:
       tags:
-        - Users
+        - UserQuery
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getInvites
       summary: Get incoming, outgoing, and mutual friend invite IDs
       description: Served by `domain-query-service`.
@@ -386,7 +420,9 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     post:
       tags:
-        - Users
+        - UserCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: createInvite
       summary: Send or accept a friend invite by search string
       description: Served by `domain-command-service`.
@@ -415,7 +451,9 @@ paths:
   /api/v1/users/me/invites/{targetUserId}:
     delete:
       tags:
-        - Users
+        - UserCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: deleteInvite
       summary: Remove a friend or cancel an invite
       description: Served by `domain-command-service`.
@@ -442,7 +480,9 @@ paths:
   /api/v1/users/me/preferences:
     put:
       tags:
-        - Users
+        - UserCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: updatePreferences
       summary: Update the authenticated user's display name and game preferences
       description: Served by `domain-command-service`.
@@ -471,7 +511,9 @@ paths:
   /api/v1/users/messages:
     post:
       tags:
-        - Users
+        - UserCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: sendMessage
       summary: Send an ephemeral message to one or more recipient user IDs
       description: >
@@ -494,7 +536,9 @@ paths:
   /api/v1/feedback:
     post:
       tags:
-        - Feedback
+        - FeedbackCommand
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: createFeedback
       summary: Submit player feedback
       description: Served by `domain-command-service`.
@@ -520,6 +564,8 @@ paths:
     get:
       tags:
         - Resync
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getResyncSnapshot
       summary: Hydrate or resynchronize full client state
       description: >
@@ -551,7 +597,9 @@ paths:
   /api/v1/stream/events:
     get:
       tags:
-        - Stream
+        - SseStream
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: streamEvents
       summary: Subscribe to real-time Server-Sent Events
       description: >
@@ -572,14 +620,50 @@ paths:
           content:
             text/event-stream:
               schema:
-                $ref: '#/components/schemas/EventEnvelope'
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /:
+    get:
+      tags:
+        - Root
+      operationId: index
+      summary: Serve the query service landing page
+      description: Serves the browser client landing page. Served by `domain-query-service`.
+      security: []
+      responses:
+        '200':
+          description: HTML landing page
+          content:
+            text/html:
+              schema:
+                type: string
+                format: binary
+
+  /index.html:
+    get:
+      tags:
+        - Root
+      operationId: indexHtml
+      summary: Serve the query service landing page
+      description: Serves the browser client landing page. Served by `domain-query-service`.
+      security: []
+      responses:
+        '200':
+          description: HTML landing page
+          content:
+            text/html:
+              schema:
+                type: string
+                format: binary
 
   /version.json:
     get:
       tags:
-        - Meta
+        - Version
       operationId: version
       summary: Get service version, git metadata, and runtime metrics
       description: Public endpoint returning service identity, git commit/build metadata, and JVM runtime metrics. Served by `domain-query-service`.

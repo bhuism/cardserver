@@ -41,8 +41,8 @@ public class SseStreamController implements SseStreamApi {
 
     @Override
     public Flux<ServerSentEvent<EventEnvelope<?>>> streamEvents(
-        final Jwt jwt,
-        final String lastEventId
+        final String lastEventId,
+        final Jwt jwt
     ) {
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final Optional<Duration> remainingOpt = computeRemainingDuration(jwt);

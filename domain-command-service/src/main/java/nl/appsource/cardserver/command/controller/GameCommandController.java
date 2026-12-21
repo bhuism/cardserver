@@ -25,17 +25,21 @@ public class GameCommandController implements GameCommandApi {
     }
 
     @Override
-    public Mono<GameDto> createGame(final Jwt jwt, final CreateGameRequest request) {
-        return gameCommandService.createGame(claimExtractor.extractPlayerId(jwt), request);
+    public Mono<GameDto> createGame(final Mono<CreateGameRequest> request, final Jwt jwt) {
+        return request.flatMap(createGameRequest ->
+            gameCommandService.createGame(claimExtractor.extractPlayerId(jwt), createGameRequest)
+        );
     }
 
     @Override
-    public Mono<Void> deleteGame(final Jwt jwt, final String gameId) {
+    public Mono<Void> deleteGame(final String gameId, final Jwt jwt) {
         return gameCommandService.deleteGame(claimExtractor.extractPlayerId(jwt), gameId);
     }
 
     @Override
-    public Mono<Void> submitGameEvent(final Jwt jwt, final String gameId, final GameEventCommand command) {
-        return gameCommandService.submitGameEvent(claimExtractor.extractPlayerId(jwt), gameId, command);
+    public Mono<Void> submitGameEvent(final String gameId, final Mono<GameEventCommand> command, final Jwt jwt) {
+        return command.flatMap(gameEventCommand ->
+            gameCommandService.submitGameEvent(claimExtractor.extractPlayerId(jwt), gameId, gameEventCommand)
+        );
     }
 }

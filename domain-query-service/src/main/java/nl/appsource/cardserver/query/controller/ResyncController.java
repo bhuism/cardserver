@@ -52,9 +52,9 @@ public class ResyncController implements ResyncApi {
     }
 
     @Override
-    public Mono<ResyncSnapshotDto> getResyncSnapshot(final Jwt jwt, final int limit) {
+    public Mono<ResyncSnapshotDto> getResyncSnapshot(final Integer limit, final Jwt jwt) {
         final String playerId = claimExtractor.extractPlayerId(jwt);
-        final int safeLimit = Math.max(1, Math.min(limit, 200));
+        final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
 
         final Mono<UserDto> selfMono = userRepository.findById(playerId)
             .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))

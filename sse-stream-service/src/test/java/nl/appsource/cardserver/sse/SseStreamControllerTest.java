@@ -56,7 +56,7 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(55))
             .build();
 
-        StepVerifier.withVirtualTime(() -> controller.streamEvents(jwt, "1-0"))
+        StepVerifier.withVirtualTime(() -> controller.streamEvents("1-0", jwt))
             .assertNext((final ServerSentEvent<EventEnvelope<?>> sse) -> {
                 assertEquals("resync", sse.event());
                 assertEquals("100-0", sse.id());
@@ -94,7 +94,7 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents(jwt, "150-0").take(1))
+        StepVerifier.create(controller.streamEvents("150-0", jwt).take(1))
             .assertNext(sse -> {
                 assertEquals("game", sse.event());
                 assertEquals("200-0", sse.id());

@@ -26,22 +26,28 @@ public class UserCommandController implements UserCommandApi {
     }
 
     @Override
-    public Mono<UserDto> updatePreferences(final Jwt jwt, final UpdatePreferencesRequest request) {
-        return userCommandService.updatePreferences(claimExtractor.extractPlayerId(jwt), request);
+    public Mono<UserDto> updatePreferences(final Mono<UpdatePreferencesRequest> request, final Jwt jwt) {
+        return request.flatMap(updatePreferencesRequest ->
+            userCommandService.updatePreferences(claimExtractor.extractPlayerId(jwt), updatePreferencesRequest)
+        );
     }
 
     @Override
-    public Mono<UserDto> createInvite(final Jwt jwt, final CreateInviteRequest request) {
-        return userCommandService.createInvite(claimExtractor.extractPlayerId(jwt), request);
+    public Mono<UserDto> createInvite(final Mono<CreateInviteRequest> request, final Jwt jwt) {
+        return request.flatMap(createInviteRequest ->
+            userCommandService.createInvite(claimExtractor.extractPlayerId(jwt), createInviteRequest)
+        );
     }
 
     @Override
-    public Mono<UserDto> deleteInvite(final Jwt jwt, final String targetUserId) {
+    public Mono<UserDto> deleteInvite(final String targetUserId, final Jwt jwt) {
         return userCommandService.deleteInvite(claimExtractor.extractPlayerId(jwt), targetUserId);
     }
 
     @Override
-    public Mono<Void> sendMessage(final Jwt jwt, final UserMessageDto message) {
-        return userCommandService.sendMessage(claimExtractor.extractPlayerId(jwt), message);
+    public Mono<Void> sendMessage(final Mono<UserMessageDto> message, final Jwt jwt) {
+        return message.flatMap(userMessageDto ->
+            userCommandService.sendMessage(claimExtractor.extractPlayerId(jwt), userMessageDto)
+        );
     }
 }
