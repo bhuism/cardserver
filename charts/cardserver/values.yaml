@@ -309,7 +309,7 @@ ingress:
       #     set $proxy_upstream "http://cardserver-domain-command-service.default.svc.cluster.local:8081";
       #   }
     hosts:
-      - host: api2.klaversjassen.nl
+      - host: api.klaversjassen.nl
         paths:
           # SSE streaming service (unique path)
           - path: /api/v1/stream
@@ -364,9 +364,9 @@ ingress:
               identifier: domain-query-service
               port: http
     tls:
-      - secretName: api2.klaversjassen.nl
+      - secretName: api.klaversjassen.nl
         hosts:
-          - api2.klaversjassen.nl
+          - api.klaversjassen.nl
 
 # -- Kubernetes Gateway API HTTPRoute configuration (BJW-S common v5 supported)
 # Gateway API natively supports HTTP method matching, allowing CQRS commands and queries
@@ -376,7 +376,7 @@ route:
     enabled: false
     kind: HTTPRoute
     hostnames:
-      - api2.klaversjassen.nl
+      - api.klaversjassen.nl
     parentRefs:
       - group: gateway.networking.k8s.io
         kind: Gateway

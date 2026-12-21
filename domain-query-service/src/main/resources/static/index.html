@@ -641,14 +641,14 @@
           </div>
           <pre><code># Generate Query Client (Reads &amp; Resync)
 npx @openapitools/openapi-generator-cli generate \
-  -i https://api2.klaversjassen.nl/schema/query-api.yaml \
+  -i https://api.klaversjassen.nl/schema/query-api.yaml \
   -g typescript-fetch \
   -o ./src/api/query \
   --additional-properties=supportsES6=true,typescriptThreePlus=true
 
 # Generate Command Client (Mutations &amp; Actions)
 npx @openapitools/openapi-generator-cli generate \
-  -i https://api2.klaversjassen.nl/schema/command-api.yaml \
+  -i https://api.klaversjassen.nl/schema/command-api.yaml \
   -g typescript-fetch \
   -o ./src/api/command \
   --additional-properties=supportsES6=true,typescriptThreePlus=true</code></pre>
@@ -669,8 +669,8 @@ npx @openapitools/openapi-generator-cli generate \
 npm install openapi-fetch
 
 # 2. Generate TypeScript definitions for Query and Command contracts
-npx openapi-typescript https://api2.klaversjassen.nl/schema/query-api.yaml -o ./src/api/query.d.ts
-npx openapi-typescript https://api2.klaversjassen.nl/schema/command-api.yaml -o ./src/api/command.d.ts</code></pre>
+npx openapi-typescript https://api.klaversjassen.nl/schema/query-api.yaml -o ./src/api/query.d.ts
+npx openapi-typescript https://api.klaversjassen.nl/schema/command-api.yaml -o ./src/api/command.d.ts</code></pre>
         </div>
       </div>
 
@@ -685,12 +685,12 @@ npx openapi-typescript https://api2.klaversjassen.nl/schema/command-api.yaml -o 
             <button class="copy-btn" onclick="copyCode(this)">Copy</button>
           </div>
           <pre><code># Generate Query Hooks
-npx orval --input https://api2.klaversjassen.nl/schema/query-api.yaml \
+npx orval --input https://api.klaversjassen.nl/schema/query-api.yaml \
   --output ./src/api/query.ts \
   --client react-query
 
 # Generate Command Mutations
-npx orval --input https://api2.klaversjassen.nl/schema/command-api.yaml \
+npx orval --input https://api.klaversjassen.nl/schema/command-api.yaml \
   --output ./src/api/command.ts \
   --client react-query</code></pre>
         </div>
@@ -707,7 +707,7 @@ npx orval --input https://api2.klaversjassen.nl/schema/command-api.yaml \
             <button class="copy-btn" onclick="copyCode(this)">Copy</button>
           </div>
           <pre><code>npx @rtk-query/codegen-openapi generate \
-  --schema https://api2.klaversjassen.nl/schema/query-api.yaml \
+  --schema https://api.klaversjassen.nl/schema/query-api.yaml \
   --outputFile ./src/api/queryApi.ts \
   --endpointPrefix query</code></pre>
         </div>
@@ -726,7 +726,7 @@ import { GamesApi as CommandGamesApi, AuthApi } from './command';
 
 export function createCardserverClient(keycloakToken: string) {
   const config = new Configuration({
-    basePath: 'https://api2.klaversjassen.nl',
+    basePath: 'https://api.klaversjassen.nl',
     accessToken: keycloakToken,
   });
 
