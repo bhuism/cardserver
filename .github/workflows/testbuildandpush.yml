@@ -24,7 +24,7 @@ jobs:
         arch: [ amd64, arm64 ]
         include:
           - arch: amd64
-            os: ubuntu-latest
+            os: ubuntu-22.04
           - arch: arm64
             os: ubuntu-22.04-arm
     permissions:
@@ -73,7 +73,7 @@ jobs:
     name: Push Multi-Arch Manifest
     needs: build
     if: success() && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     permissions:
       contents: read
       packages: write
@@ -100,7 +100,7 @@ jobs:
     name: Rollout Restart
     needs: manifest
     if: success() && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Rollout Restart Deployments
         uses: actions-hub/kubectl@master
