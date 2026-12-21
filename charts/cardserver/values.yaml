@@ -267,8 +267,12 @@ service:
 #    - POST   /api/v1/users/me/invites
 #    - DELETE /api/v1/users/me/invites/{targetUserId}
 #    - POST   /api/v1/users/messages
+#    - GET    /schema/command-api.yaml
 #
 # 2. domain-query-service (Port 8082 - Read queries/Hydration):
+#    - GET    /
+#    - GET    /index.html
+#    - GET    /schema/query-api.yaml
 #    - GET    /api/v1/games
 #    - GET    /api/v1/games/{gameId}
 #    - GET    /api/v1/booms
@@ -282,6 +286,7 @@ service:
 #
 # 3. sse-stream-service (Port 8083 - Real-time SSE):
 #    - GET    /api/v1/stream/events (text/event-stream)
+#    - GET    /schema/stream-api.yaml
 #
 # LIMITATION OF STANDARD KUBERNETES INGRESS:
 # Standard Kubernetes Ingress (networking.k8s.io/v1) routes solely on Host and Path prefix,
@@ -322,6 +327,22 @@ ingress:
             pathType: Prefix
             service:
               identifier: domain-command-service
+              port: http
+          # Microservice OpenAPI Schema endpoints
+          - path: /schema/command-api.yaml
+            pathType: Exact
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /schema/stream-api.yaml
+            pathType: Exact
+            service:
+              identifier: sse-stream-service
+              port: http
+          - path: /schema/query-api.yaml
+            pathType: Exact
+            service:
+              identifier: domain-query-service
               port: http
           # Query-only endpoints (unique paths)
           - path: /api/v1/resync
@@ -401,6 +422,31 @@ route:
               value: /api/v1/
         backendRefs:
           - identifier: domain-command-service
+            port: http
+      # Microservice OpenAPI Schema endpoints
+      - name: schema-command
+        matches:
+          - path:
+              type: Exact
+              value: /schema/command-api.yaml
+        backendRefs:
+          - identifier: domain-command-service
+            port: http
+      - name: schema-stream
+        matches:
+          - path:
+              type: Exact
+              value: /schema/stream-api.yaml
+        backendRefs:
+          - identifier: sse-stream-service
+            port: http
+      - name: schema-query
+        matches:
+          - path:
+              type: Exact
+              value: /schema/query-api.yaml
+        backendRefs:
+          - identifier: domain-query-service
             port: http
       # CQRS Queries and public endpoints (GET, HEAD, OPTIONS) -> domain-query-service
       - name: cqrs-queries

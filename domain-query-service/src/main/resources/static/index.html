@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Klaverjas Cardserver &bull; OpenAPI Specifications &amp; React Client Generation</title>
+  <link rel="icon" type="image/png" href="/logo192.png">
+  <style>
+    :root {
+      --bg-base: #0b0f19;
+      --bg-surface: #111827;
+      --bg-card: #1f293d;
+      --bg-card-hover: #26334d;
+      --bg-code: #070a12;
+      --border-color: #374151;
+      --border-focus: #6366f1;
+      --text-main: #f9fafb;
+      --text-muted: #9ca3af;
+      --text-dim: #6b7280;
+      --accent-purple: #a855f7;
+      --accent-indigo: #6366f1;
+      --accent-blue: #3b82f6;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-cyan: #06b6d4;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --shadow-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a {
+      color: var(--accent-indigo);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    a:hover {
+      color: #818cf8;
+      text-decoration: underline;
+    }
+
+    header {
+      background-color: rgba(17, 24, 39, 0.85);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .nav-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-weight: 700;
+      font-size: 1.2rem;
+      color: var(--text-main);
+      text-decoration: none;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+    }
+
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+    }
+
+    .brand-suits {
+      font-size: 1rem;
+      letter-spacing: 2px;
+      color: var(--accent-amber);
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 1.25rem;
+      font-size: 0.9rem;
+      align-items: center;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 0.35rem 0.65rem;
+      border-radius: var(--radius-sm);
+      transition: all 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-main);
+      background-color: rgba(255, 255, 255, 0.05);
+      text-decoration: none;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem;
+      flex: 1;
+    }
+
+    /* Hero section */
+    .hero {
+      text-align: center;
+      margin-bottom: 3.5rem;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.9rem;
+      border-radius: 9999px;
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      color: #a5b4fc;
+      font-size: 0.85rem;
+      font-weight: 500;
+      margin-bottom: 1.25rem;
+    }
+
+    .hero-badge span.dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--accent-emerald);
+      box-shadow: 0 0 8px var(--accent-emerald);
+    }
+
+    .hero h1 {
+      font-size: 2.75rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin-bottom: 1rem;
+      background: linear-gradient(135deg, #ffffff 40%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero p {
+      font-size: 1.15rem;
+      color: var(--text-muted);
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    /* Section headers */
+    .section-header {
+      margin-bottom: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .section-header h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .section-header p {
+      color: var(--text-dim);
+      font-size: 0.9rem;
+    }
+
+    /* Specs Grid */
+    .specs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 3.5rem;
+    }
+
+    .spec-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      box-shadow: var(--shadow-lg);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .spec-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+    }
+
+    .spec-card.card-unified::before { background: linear-gradient(90deg, var(--accent-purple), var(--accent-indigo)); }
+    .spec-card.card-query::before   { background: linear-gradient(90deg, var(--accent-emerald), var(--accent-cyan)); }
+    .spec-card.card-command::before { background: linear-gradient(90deg, var(--accent-amber), #ea580c); }
+    .spec-card.card-stream::before  { background: linear-gradient(90deg, var(--accent-cyan), var(--accent-blue)); }
+
+    .spec-card:hover {
+      transform: translateY(-3px);
+      background-color: var(--bg-card-hover);
+      border-color: #4b5563;
+    }
+
+    .spec-top {
+      margin-bottom: 1.25rem;
+    }
+
+    .spec-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.2rem 0.55rem;
+      border-radius: var(--radius-sm);
+      margin-bottom: 0.75rem;
+    }
+
+    .badge-unified { background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.35); }
+    .badge-query   { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-command { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-stream  { background: rgba(6, 182, 212, 0.18); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.35); }
+
+    .spec-card h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 0.4rem;
+      color: var(--text-main);
+    }
+
+    .spec-card p.description {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 1rem;
+    }
+
+    .spec-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      padding: 0.75rem 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      margin-bottom: 1.25rem;
+    }
+
+    .spec-meta-item {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .spec-meta-item code {
+      font-family: var(--font-mono);
+      color: #cbd5e1;
+      font-size: 0.75rem;
+    }
+
+    .spec-actions {
+      display: flex;
+      gap: 0.65rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.55rem 0.95rem;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      border: none;
+    }
+
+    .btn-primary {
+      background-color: var(--accent-indigo);
+      color: #ffffff;
+      flex: 1;
+    }
+
+    .btn-primary:hover {
+      background-color: #4f46e5;
+      color: #ffffff;
+      text-decoration: none;
+    }
+
+    .btn-secondary {
+      background-color: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-secondary:hover {
+      background-color: rgba(255, 255, 255, 0.15);
+      text-decoration: none;
+    }
+
+    /* React Codegen Section */
+    .codegen-section {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 2rem;
+      margin-bottom: 3.5rem;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 1.25rem;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 0.65rem 1rem;
+      cursor: pointer;
+      position: relative;
+      white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+    }
+
+    .tab-btn.active {
+      color: var(--accent-indigo);
+    }
+
+    .tab-btn.active::after {
+      content: "";
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background-color: var(--accent-indigo);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .code-box {
+      background-color: var(--bg-code);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      position: relative;
+      margin: 1rem 0;
+      overflow: hidden;
+    }
+
+    .code-box-header {
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.5rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    .code-box pre {
+      padding: 1rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 0.25rem 0.65rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+
+    .copy-btn.copied {
+      background: rgba(16, 185, 129, 0.25);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #34d399;
+    }
+
+    /* Architecture overview */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 3rem;
+    }
+
+    .arch-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 1.25rem 1.5rem;
+    }
+
+    .arch-card h4 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .arch-card p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    footer {
+      border-top: 1px solid var(--border-color);
+      background-color: var(--bg-surface);
+      padding: 2rem 1.5rem;
+      font-size: 0.88rem;
+      color: var(--text-dim);
+      text-align: center;
+    }
+
+    footer .footer-links {
+      display: flex;
+      justify-content: center;
+      gap: 1.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 2rem; }
+      .hero p { font-size: 1rem; }
+      .section-header { flex-direction: column; gap: 0.25rem; }
+      .codegen-section { padding: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="nav-container">
+      <a href="/" class="brand">
+        <img src="/logo192.png" alt="Klaverjas Logo">
+        <span>Klaverjas Cardserver</span>
+        <span class="brand-suits">&spades;&hearts;&diams;&clubs;</span>
+      </a>
+      <div class="nav-links">
+        <a href="https://klaversjassen.nl" target="_blank" rel="noopener">Web App &nearr;</a>
+        <a href="/version.json" target="_blank">version.json</a>
+        <a href="/actuator/health" target="_blank">Health</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <section class="hero">
+      <div class="hero-badge">
+        <span class="dot"></span>
+        <span>OpenAPI 3.0.3 &bull; Reactive CQRS &amp; SSE Architecture</span>
+      </div>
+      <h1>Cardserver API Specifications</h1>
+      <p>
+        Domain-specific OpenAPI specifications for the Klaverjas Cardserver microservices.
+        Use these specifications to generate fully typed React, TypeScript, or Dart clients.
+      </p>
+    </section>
+
+    <!-- OpenAPI Specs Grid -->
+    <section>
+      <div class="section-header">
+        <h2>OpenAPI Spec Files</h2>
+        <p>Available in YAML format with RFC 7807 error models</p>
+      </div>
+
+      <div class="specs-grid">
+
+        <!-- Domain Query API -->
+        <div class="spec-card card-query">
+          <div class="spec-top">
+            <span class="spec-badge badge-query">Query Service &bull; Port 8082</span>
+            <h3>Domain Query API</h3>
+            <p class="description">
+              Read-only queries for game history, active games, booms, user profiles, friends, invites, and full snapshot resyncs.
+            </p>
+          </div>
+          <div>
+            <div class="spec-meta">
+              <div class="spec-meta-item"><span>File</span><code>schema/query-api.yaml</code></div>
+              <div class="spec-meta-item"><span>Methods</span><code>GET, HEAD, OPTIONS</code></div>
+              <div class="spec-meta-item"><span>Scope</span><code>Reads &amp; Resync (10 paths)</code></div>
+            </div>
+            <div class="spec-actions">
+              <a href="/schema/query-api.yaml" class="btn btn-primary" download>Download YAML</a>
+              <a href="/schema/query-api.yaml" class="btn btn-secondary" target="_blank">View</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Domain Command API -->
+        <div class="spec-card card-command">
+          <div class="spec-top">
+            <span class="spec-badge badge-command">Command Service &bull; Port 8081</span>
+            <h3>Domain Command API</h3>
+            <p class="description">
+              Mutating CQRS write operations for game actions (play card, say, deal), game lifecycle, preferences, and feedback.
+            </p>
+          </div>
+          <div>
+            <div class="spec-meta">
+              <div class="spec-meta-item"><span>File</span><code>schema/command-api.yaml</code></div>
+              <div class="spec-meta-item"><span>Methods</span><code>POST, PUT, DELETE</code></div>
+              <div class="spec-meta-item"><span>Scope</span><code>Writes &amp; Mutations (11 paths)</code></div>
+            </div>
+            <div class="spec-actions">
+              <a href="/schema/command-api.yaml" class="btn btn-primary" download>Download YAML</a>
+              <a href="/schema/command-api.yaml" class="btn btn-secondary" target="_blank">View</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- SSE Stream API -->
+        <div class="spec-card card-stream">
+          <div class="spec-top">
+            <span class="spec-badge badge-stream">Stream Service &bull; Port 8083</span>
+            <h3>SSE Stream API</h3>
+            <p class="description">
+              Real-time Server-Sent Events delivering sanitized <code>EventEnvelope&lt;T&gt;</code> mutations with <code>Last-Event-ID</code> replay.
+            </p>
+          </div>
+          <div>
+            <div class="spec-meta">
+              <div class="spec-meta-item"><span>File</span><code>schema/stream-api.yaml</code></div>
+              <div class="spec-meta-item"><span>Format</span><code>text/event-stream</code></div>
+              <div class="spec-meta-item"><span>Endpoint</span><code>GET /api/v1/stream/events</code></div>
+            </div>
+            <div class="spec-actions">
+              <a href="/schema/stream-api.yaml" class="btn btn-primary" download>Download YAML</a>
+              <a href="/schema/stream-api.yaml" class="btn btn-secondary" target="_blank">View</a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- React Client Generation Guide -->
+    <section class="codegen-section">
+      <div class="section-header">
+        <h2>Generate React Clients</h2>
+        <p>Run these commands from your React/TypeScript project root</p>
+      </div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" onclick="switchTab(event, 'tab-openapi-gen')">OpenAPI Generator CLI</button>
+        <button class="tab-btn" onclick="switchTab(event, 'tab-openapi-ts')">openapi-typescript (fetch)</button>
+        <button class="tab-btn" onclick="switchTab(event, 'tab-orval')">Orval (React Query)</button>
+        <button class="tab-btn" onclick="switchTab(event, 'tab-rtk')">RTK Query (Redux)</button>
+      </div>
+
+      <!-- Tab 1: OpenAPI Generator CLI -->
+      <div id="tab-openapi-gen" class="tab-panel active">
+        <p style="color: var(--text-muted); font-size: 0.9rem;">
+          Generate complete TypeScript Fetch clients with classes, types, and Bearer token support:
+        </p>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>Terminal (bash)</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre><code># Generate Query Client (Reads &amp; Resync)
+npx @openapitools/openapi-generator-cli generate \
+  -i https://api2.klaversjassen.nl/schema/query-api.yaml \
+  -g typescript-fetch \
+  -o ./src/api/query \
+  --additional-properties=supportsES6=true,typescriptThreePlus=true
+
+# Generate Command Client (Mutations &amp; Actions)
+npx @openapitools/openapi-generator-cli generate \
+  -i https://api2.klaversjassen.nl/schema/command-api.yaml \
+  -g typescript-fetch \
+  -o ./src/api/command \
+  --additional-properties=supportsES6=true,typescriptThreePlus=true</code></pre>
+        </div>
+      </div>
+
+      <!-- Tab 2: openapi-typescript -->
+      <div id="tab-openapi-ts" class="tab-panel">
+        <p style="color: var(--text-muted); font-size: 0.9rem;">
+          Generate ultra-lightweight zero-runtime TypeScript schema types paired with <code>openapi-fetch</code>:
+        </p>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>Terminal (bash)</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre><code># 1. Install openapi-fetch
+npm install openapi-fetch
+
+# 2. Generate TypeScript definitions for Query and Command contracts
+npx openapi-typescript https://api2.klaversjassen.nl/schema/query-api.yaml -o ./src/api/query.d.ts
+npx openapi-typescript https://api2.klaversjassen.nl/schema/command-api.yaml -o ./src/api/command.d.ts</code></pre>
+        </div>
+      </div>
+
+      <!-- Tab 3: Orval -->
+      <div id="tab-orval" class="tab-panel">
+        <p style="color: var(--text-muted); font-size: 0.9rem;">
+          Generate TanStack Query (React Query) hooks with full reactive caching and optimistic updates:
+        </p>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>Terminal (bash)</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre><code># Generate Query Hooks
+npx orval --input https://api2.klaversjassen.nl/schema/query-api.yaml \
+  --output ./src/api/query.ts \
+  --client react-query
+
+# Generate Command Mutations
+npx orval --input https://api2.klaversjassen.nl/schema/command-api.yaml \
+  --output ./src/api/command.ts \
+  --client react-query</code></pre>
+        </div>
+      </div>
+
+      <!-- Tab 4: RTK Query -->
+      <div id="tab-rtk" class="tab-panel">
+        <p style="color: var(--text-muted); font-size: 0.9rem;">
+          Generate Redux Toolkit Query endpoints for automatic caching and state management:
+        </p>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>Terminal (bash)</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre><code>npx @rtk-query/codegen-openapi generate \
+  --schema https://api2.klaversjassen.nl/schema/query-api.yaml \
+  --outputFile ./src/api/queryApi.ts \
+  --endpointPrefix query</code></pre>
+        </div>
+      </div>
+
+      <!-- Client Usage Example -->
+      <div style="margin-top: 1.5rem;">
+        <h4 style="font-size: 0.95rem; margin-bottom: 0.5rem; color: var(--text-main);">Client Authentication Example (Bearer JWT):</h4>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>src/api/client.ts (TypeScript)</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre><code>import { Configuration, GamesApi, ResyncApi } from './query';
+import { GamesApi as CommandGamesApi, AuthApi } from './command';
+
+export function createCardserverClient(keycloakToken: string) {
+  const config = new Configuration({
+    basePath: 'https://api2.klaversjassen.nl',
+    accessToken: keycloakToken,
+  });
+
+  return {
+    queries: {
+      games: new GamesApi(config),
+      resync: new ResyncApi(config),
+    },
+    commands: {
+      games: new CommandGamesApi(config),
+      auth: new AuthApi(config),
+    },
+  };
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture & Routing Info -->
+    <section>
+      <div class="section-header">
+        <h2>Microservices Architecture</h2>
+        <p>Stateless reactive backend powered by Keycloak, Couchbase, Redis Streams, and WebFlux</p>
+      </div>
+
+      <div class="arch-grid">
+        <div class="arch-card">
+          <h4>&bull; CQRS Routing</h4>
+          <p>
+            Kubernetes Gateway API routes incoming requests by method and path:
+            <code>POST/PUT/DELETE</code> go to <strong>domain-command-service</strong> (port 8081),
+            while <code>GET/HEAD/OPTIONS</code> go to <strong>domain-query-service</strong> (port 8082).
+          </p>
+        </div>
+
+        <div class="arch-card">
+          <h4>&bull; Real-Time SSE Streams</h4>
+          <p>
+            The <strong>sse-stream-service</strong> (port 8083) delivers Server-Sent Events at
+            <code>/api/v1/stream/events</code>. Supports <code>Last-Event-ID</code> replay from Redis Streams
+            and sanitizes opponent unplayed cards.
+          </p>
+        </div>
+
+        <div class="arch-card">
+          <h4>&bull; Security &amp; Authorization</h4>
+          <p>
+            All <code>/api/v1/**</code> endpoints require a Keycloak Bearer JWT.
+            Claims are decoded statelessly: <code>sub</code> / <code>playerId</code> identifies the player,
+            and roles map from <code>realm_access.roles</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <a href="https://klaversjassen.nl" target="_blank" rel="noopener">Klaverjas Online</a>
+      <span>&bull;</span>
+      <a href="/schema/query-api.yaml">Query API</a>
+      <span>&bull;</span>
+      <a href="/schema/command-api.yaml">Command API</a>
+      <span>&bull;</span>
+      <a href="/schema/stream-api.yaml">Stream API</a>
+      <span>&bull;</span>
+      <a href="/version.json">Version Info</a>
+      <span>&bull;</span>
+      <a href="/actuator/health">Service Health</a>
+    </div>
+    <div>&copy; 2026 Klaverjas Cardserver &bull; Spring Boot 4 WebFlux &bull; Java 25</div>
+  </footer>
+
+  <script>
+    function switchTab(evt, tabId) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+      evt.currentTarget.classList.add('active');
+      const target = document.getElementById(tabId);
+      if (target) target.classList.add('active');
+    }
+
+    function copyCode(btn) {
+      const codeBlock = btn.closest('.code-box').querySelector('pre code');
+      if (!codeBlock) return;
+      const text = codeBlock.innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        const originalText = btn.innerText;
+        btn.innerText = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.classList.remove('copied');
+        }, 2000);
+      });
+    }
+  </script>
+</body>
+</html>

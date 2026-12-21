@@ -1,0 +1,104 @@
+package nl.appsource.cardserver.query.controller;
+
+import nl.appsource.cardserver.security.StatelessResourceServerSecurityConfig;
+import nl.appsource.cardserver.webflux.WebFluxCommonConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
+
+@WebFluxTest(controllers = {RootController.class, VersionController.class})
+@Import({StatelessResourceServerSecurityConfig.class, WebFluxCommonConfig.class})
+@ActiveProfiles("citest")
+class RootControllerTest {
+
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    private WebTestClient webTestClient;
+
+    @MockitoBean
+    private ReactiveJwtDecoder reactiveJwtDecoder;
+
+    @BeforeEach
+    void setUp() {
+        this.webTestClient = WebTestClient.bindToApplicationContext(applicationContext)
+            .apply(springSecurity())
+            .configureClient()
+            .build();
+    }
+
+    @Test
+    void getRootReturnsHtmlPageWithAllOpenApiSpecsAndReactCodegenCommands() {
+        webTestClient.get()
+            .uri("/")
+            .exchange()
+            .expectStatus().isOk()
+            .expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML)
+            .expectBody(String.class)
+            .value(body -> {
+                assertThat(body).contains("Klaverjas Cardserver");
+                assertThat(body).contains("Cardserver API Specifications");
+                assertThat(body).contains("/schema/query-api.yaml");
+                assertThat(body).contains("/schema/command-api.yaml");
+                assertThat(body).contains("/schema/stream-api.yaml");
+                assertThat(body).contains("Generate React Clients");
+                assertThat(body).contains("npx @openapitools/openapi-generator-cli");
+                assertThat(body).contains("openapi-typescript");
+                assertThat(body).contains("orval");
+                assertThat(body).contains("RTK Query");
+            });
+    }
+
+    @Test
+    void getIndexHtmlReturnsSameHtmlPage() {
+        webTestClient.get()
+            .uri("/index.html")
+            .exchange()
+            .expectStatus().isOk()
+            .expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML)
+            .expectBody(String.class)
+            .value(body -> assertThat(body).contains("Klaverjas Cardserver"));
+    }
+
+    @Test
+    void getVersionJsonReturnsServiceVersion() {
+        webTestClient.get()
+            .uri("/version.json")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.service").isEqualTo("domain-query-service");
+    }
+
+    @Test
+    void getQueryOpenApiSpecIsPubliclyAccessible() {
+        webTestClient.get()
+            .uri("/schema/query-api.yaml")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody(String.class)
+            .value(body -> assertThat(body).contains("openapi: 3.0.3"));
+    }
+
+    @Test
+    void getLogoIsPubliclyAccessible() {
+        webTestClient.get()
+            .uri("/logo192.png")
+            .exchange()
+            .expectStatus().isOk()
+            .expectHeader().contentType(MediaType.IMAGE_PNG)
+            .expectBody()
+            .consumeWith(result -> assertThat(result.getResponseBody()).isNotNull().isNotEmpty());
+    }
+}

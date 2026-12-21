@@ -15,7 +15,15 @@ public class CardserverSecurityProperties {
         "http://localhost:4280",
         "http://localhost:3000"
     );
-    private List<String> publicPaths = List.of("/actuator/**", "/version.json", "/schema/**");
+    private List<String> publicPaths = List.of(
+        "/",
+        "/index.html",
+        "/favicon.ico",
+        "/logo192.png",
+        "/actuator/**",
+        "/version.json",
+        "/schema/**"
+    );
 
     public String getClientId() {
         return clientId;
