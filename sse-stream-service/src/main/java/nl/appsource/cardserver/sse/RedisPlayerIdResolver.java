@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -39,13 +40,22 @@ public class RedisPlayerIdResolver implements PlayerIdResolver {
         final ReactiveStringRedisTemplate redisTemplate,
         final JwtClaimExtractor claimExtractor,
         final SseStreamProperties properties,
+        final ObjectProvider<WebClient.Builder> webClientBuilderProvider
+    ) {
+        this(redisTemplate, claimExtractor, properties, webClientBuilderProvider.getIfAvailable(WebClient::builder));
+    }
+
+    RedisPlayerIdResolver(
+        final ReactiveStringRedisTemplate redisTemplate,
+        final JwtClaimExtractor claimExtractor,
+        final SseStreamProperties properties,
         final WebClient.Builder webClientBuilder
     ) {
         this.redisTemplate = redisTemplate;
         this.claimExtractor = claimExtractor;
         final String baseUrl = properties.getQueryServiceUrl();
         this.queryWebClient = (baseUrl != null && !baseUrl.isBlank())
-            ? webClientBuilder.baseUrl(baseUrl).build()
+            ? webClientBuilder.clone().baseUrl(baseUrl).build()
             : null;
     }
 
