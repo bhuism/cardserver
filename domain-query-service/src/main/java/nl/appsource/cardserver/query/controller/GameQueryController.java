@@ -38,6 +38,7 @@ public class GameQueryController implements GameQueryApi {
         log.info("Getting games with limit {}", limit);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
         return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .doOnNext(playerId -> log.info("Player id: {}", playerId))
             .flatMapMany(playerId -> gameRepository.findGamesByUserId(playerId, safeLimit)
                 .map(GameDocumentMapper::toDto)
                 .map(dto -> sanitizer.sanitizeForPlayer(dto, playerId)));
