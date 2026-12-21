@@ -15,13 +15,13 @@ public class RootController implements RootApi {
 
     @Override
     public Mono<Resource> index() {
-        log.debug("Getting index page");
+        log.info("Getting index page");
         return Mono.just(indexPage);
     }
 
     @Override
     public Mono<Resource> indexHtml() {
-        log.debug("Getting index HTML page");
+        log.info("Getting index HTML page");
         return Mono.just(indexPage);
     }
 }

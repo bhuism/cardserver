@@ -101,7 +101,7 @@ public class VersionController implements VersionApi {
 
     @Override
     public Mono<Map<String, String>> version() {
-        log.debug("Getting version information");
+        log.info("Getting version information");
         return Mono.fromSupplier(this::buildVersionMetrics);
     }
 

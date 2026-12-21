@@ -31,7 +31,7 @@ public class BoomQueryController implements BoomQueryApi {
 
     @Override
     public Flux<BoomDto> getBooms(final Integer limit, final Jwt jwt) {
-        log.debug("Getting booms with limit {}", limit);
+        log.info("Getting booms with limit {}", limit);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
         return boomRepository.findBoomsByUserId(playerId, safeLimit)
@@ -40,7 +40,7 @@ public class BoomQueryController implements BoomQueryApi {
 
     @Override
     public Mono<BoomDto> getBoom(final String boomId, final Jwt jwt) {
-        log.debug("Getting boom {}", boomId);
+        log.info("Getting boom {}", boomId);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return boomRepository.findById(boomId)
             .switchIfEmpty(Mono.error(new NotFoundException("Boom not found: " + boomId)))

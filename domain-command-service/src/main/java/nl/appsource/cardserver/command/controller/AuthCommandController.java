@@ -20,7 +20,7 @@ public class AuthCommandController implements AuthCommandApi {
 
     @Override
     public Mono<UserDto> loadUser(final Jwt jwt) {
-        log.debug("Loading user from authentication token");
+        log.info("Loading user from authentication token");
         return userCommandService.loadUser(jwt);
     }
 }

@@ -37,7 +37,7 @@ public class UserQueryController implements UserQueryApi {
 
     @Override
     public Mono<UserDto> getSelf(final Jwt jwt) {
-        log.debug("Getting current user");
+        log.info("Getting current user");
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return userRepository.findById(playerId)
             .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
@@ -46,7 +46,7 @@ public class UserQueryController implements UserQueryApi {
 
     @Override
     public Mono<PublicUserDto> getUser(final String userId) {
-        log.debug("Getting user {}", userId);
+        log.info("Getting user {}", userId);
         return userRepository.findById(userId)
             .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + userId)))
             .map(sanitizer::toPublic);
@@ -54,7 +54,7 @@ public class UserQueryController implements UserQueryApi {
 
     @Override
     public Flux<PublicUserDto> getFriends(final Jwt jwt) {
-        log.debug("Getting current user's friends");
+        log.info("Getting current user's friends");
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return userRepository.getFriends(playerId)
             .map(sanitizer::toPublic);
@@ -62,13 +62,13 @@ public class UserQueryController implements UserQueryApi {
 
     @Override
     public Mono<InvitesDto> getInvites(final Jwt jwt) {
-        log.debug("Getting current user's invites");
+        log.info("Getting current user's invites");
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return computeInvites(playerId);
     }
 
     public Mono<InvitesDto> computeInvites(final String playerId) {
-        log.debug("Computing invites for user {}", playerId);
+        log.info("Computing invites for user {}", playerId);
         final Mono<Set<String>> outgoingMono = userRepository.findById(playerId)
             .map(user -> user.getInvites() == null ? Set.<String>of() : Set.copyOf(user.getInvites()))
             .defaultIfEmpty(Set.of());

@@ -55,7 +55,7 @@ public class ResyncController implements ResyncApi {
 
     @Override
     public Mono<ResyncSnapshotDto> getResyncSnapshot(final Integer limit, final Jwt jwt) {
-        log.debug("Getting resync snapshot with limit {}", limit);
+        log.info("Getting resync snapshot with limit {}", limit);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
 

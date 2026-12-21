@@ -46,7 +46,7 @@ public class SseStreamController implements SseStreamApi {
         final String lastEventId,
         final Jwt jwt
     ) {
-        log.debug("Starting event stream after event {}", lastEventId);
+        log.info("Starting event stream after event {}", lastEventId);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final Optional<Duration> remainingOpt = computeRemainingDuration(jwt);
         if (remainingOpt.isPresent() && (remainingOpt.get().isZero() || remainingOpt.get().isNegative())) {

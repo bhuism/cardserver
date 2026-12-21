@@ -15,7 +15,7 @@ public class OpenApiSchemaController {
 
     @GetMapping(value = "/schema/{schemaName}", produces = "application/yaml")
     public ResponseEntity<String> getSchema(@PathVariable final String schemaName) {
-        log.debug("Getting OpenAPI schema {}", schemaName);
+        log.info("Getting OpenAPI schema {}", schemaName);
         final String schema = schemaProvider.getSchema(schemaName);
         if (schema == null) {
             return ResponseEntity.notFound().build();

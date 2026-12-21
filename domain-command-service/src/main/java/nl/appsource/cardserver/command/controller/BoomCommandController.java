@@ -28,7 +28,7 @@ public class BoomCommandController implements BoomCommandApi {
 
     @Override
     public Mono<BoomDto> createBoom(final Mono<CreateBoomRequest> request, final Jwt jwt) {
-        log.debug("Creating boom");
+        log.info("Creating boom");
         return request.flatMap(createBoomRequest ->
             boomCommandService.createBoom(claimExtractor.extractPlayerId(jwt), createBoomRequest)
         );
@@ -36,7 +36,7 @@ public class BoomCommandController implements BoomCommandApi {
 
     @Override
     public Mono<GameDto> playBoom(final String boomId, final Jwt jwt) {
-        log.debug("Playing boom {}", boomId);
+        log.info("Playing boom {}", boomId);
         return boomCommandService.playBoom(claimExtractor.extractPlayerId(jwt), boomId);
     }
 }

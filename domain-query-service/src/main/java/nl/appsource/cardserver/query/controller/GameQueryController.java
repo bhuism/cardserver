@@ -35,7 +35,7 @@ public class GameQueryController implements GameQueryApi {
 
     @Override
     public Flux<GameDto> getGames(final Integer limit, final Jwt jwt) {
-        log.debug("Getting games with limit {}", limit);
+        log.info("Getting games with limit {}", limit);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
         return gameRepository.findGamesByUserId(playerId, safeLimit)
@@ -45,7 +45,7 @@ public class GameQueryController implements GameQueryApi {
 
     @Override
     public Mono<GameDto> getGame(final String gameId, final Jwt jwt) {
-        log.debug("Getting game {}", gameId);
+        log.info("Getting game {}", gameId);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return gameRepository.findById(gameId)
             .switchIfEmpty(Mono.error(new NotFoundException("Game not found: " + gameId)))

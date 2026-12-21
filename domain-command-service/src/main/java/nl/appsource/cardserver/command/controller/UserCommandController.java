@@ -29,7 +29,7 @@ public class UserCommandController implements UserCommandApi {
 
     @Override
     public Mono<UserDto> updatePreferences(final Mono<UpdatePreferencesRequest> request, final Jwt jwt) {
-        log.debug("Updating user preferences");
+        log.info("Updating user preferences");
         return request.flatMap(updatePreferencesRequest ->
             userCommandService.updatePreferences(claimExtractor.extractPlayerId(jwt), updatePreferencesRequest)
         );
@@ -37,7 +37,7 @@ public class UserCommandController implements UserCommandApi {
 
     @Override
     public Mono<UserDto> createInvite(final Mono<CreateInviteRequest> request, final Jwt jwt) {
-        log.debug("Creating invite");
+        log.info("Creating invite");
         return request.flatMap(createInviteRequest ->
             userCommandService.createInvite(claimExtractor.extractPlayerId(jwt), createInviteRequest)
         );
@@ -45,13 +45,13 @@ public class UserCommandController implements UserCommandApi {
 
     @Override
     public Mono<UserDto> deleteInvite(final String targetUserId, final Jwt jwt) {
-        log.debug("Deleting invite for user {}", targetUserId);
+        log.info("Deleting invite for user {}", targetUserId);
         return userCommandService.deleteInvite(claimExtractor.extractPlayerId(jwt), targetUserId);
     }
 
     @Override
     public Mono<Void> sendMessage(final Mono<UserMessageDto> message, final Jwt jwt) {
-        log.debug("Sending user message");
+        log.info("Sending user message");
         return message.flatMap(userMessageDto ->
             userCommandService.sendMessage(claimExtractor.extractPlayerId(jwt), userMessageDto)
         );

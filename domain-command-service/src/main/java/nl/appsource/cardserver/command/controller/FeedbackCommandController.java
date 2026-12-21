@@ -27,7 +27,7 @@ public class FeedbackCommandController implements FeedbackCommandApi {
 
     @Override
     public Mono<FeedbackDto> createFeedback(final Mono<CreateFeedbackRequest> request, final Jwt jwt) {
-        log.debug("Creating feedback");
+        log.info("Creating feedback");
         return request.flatMap(createFeedbackRequest ->
             feedbackCommandService.createFeedback(claimExtractor.extractPlayerId(jwt), createFeedbackRequest)
         );
