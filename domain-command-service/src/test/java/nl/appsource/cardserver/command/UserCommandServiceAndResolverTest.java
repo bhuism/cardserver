@@ -163,4 +163,40 @@ class UserCommandServiceAndResolverTest {
 
         verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub");
     }
+
+    @Test
+    void loadUserUpdatesStaleSubjectWhenMatchedByEmailAndPreservesDocumentId() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("new-kc-sub")
+            .claim("email", "migrated@example.com")
+            .claim("name", "Migrated Player")
+            .build();
+
+        final User legacyUser = new User();
+        legacyUser.setId("legacy-doc-id-42");
+        legacyUser.setSubject("old-idp-sub");
+        legacyUser.setEmail("migrated@example.com");
+        legacyUser.setDisplayName("Migrated");
+
+        when(userRepository.findBySubject("new-kc-sub")).thenReturn(Mono.empty());
+        when(userRepository.findById("new-kc-sub")).thenReturn(Mono.empty());
+        when(userRepository.findByEmail("migrated@example.com")).thenReturn(Mono.just(legacyUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-kc-sub", "legacy-doc-id-42"))
+            .thenReturn(Mono.just(true));
+
+        StepVerifier.create(userCommandService.loadUser(jwt))
+            .assertNext(dto -> {
+                assertEquals("legacy-doc-id-42", dto.id());
+                assertEquals("new-kc-sub", dto.subject());
+            })
+            .verifyComplete();
+
+        final ArgumentCaptor<User> savedCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedCaptor.capture());
+        assertEquals("legacy-doc-id-42", savedCaptor.getValue().getId());
+        assertEquals("new-kc-sub", savedCaptor.getValue().getSubject());
+        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-kc-sub", "legacy-doc-id-42");
+    }
 }

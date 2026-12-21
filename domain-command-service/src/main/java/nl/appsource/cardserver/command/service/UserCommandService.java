@@ -53,8 +53,7 @@ public class UserCommandService {
 
         return existingUser
             .flatMap(existing -> {
-                if (subject != null && !subject.isBlank()
-                    && (existing.getSubject() == null || existing.getSubject().isBlank())) {
+                if (subject != null && !subject.isBlank() && !subject.equals(existing.getSubject())) {
                     existing.setSubject(subject);
                 }
                 existing.setLastLogin(now);

@@ -10,8 +10,14 @@ import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveHashOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -161,6 +167,43 @@ class SseStreamControllerTest {
                 assertEquals("message", sse.event());
                 assertEquals("300-0", sse.id());
             })
+            .verifyComplete();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void resolvesSubjectViaQueryServiceFallbackWhenRedisHashIsEmpty() {
+        final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        final ReactiveHashOperations<String, Object, Object> hashOps = mock(ReactiveHashOperations.class);
+        when(redisTemplate.opsForHash()).thenReturn(hashOps);
+        when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-miss")).thenReturn(Mono.empty());
+
+        final ExchangeFunction exchangeFunction = request -> {
+            assertEquals("http://query-service:8082/api/v1/users/me", request.url().toString());
+            assertEquals("Bearer my-jwt-token", request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body("{\"id\":\"legacy-cb-doc-id\",\"subject\":\"kc-sub-miss\"}")
+                .build());
+        };
+
+        final SseStreamProperties properties = new SseStreamProperties();
+        properties.setQueryServiceUrl("http://query-service:8082");
+
+        final RedisPlayerIdResolver resolver = new RedisPlayerIdResolver(
+            redisTemplate,
+            new JwtClaimExtractor("sub"),
+            properties,
+            WebClient.builder().exchangeFunction(exchangeFunction)
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("my-jwt-token")
+            .header("alg", "RS256")
+            .subject("kc-sub-miss")
+            .build();
+
+        StepVerifier.create(resolver.resolvePlayerId(jwt))
+            .expectNext("legacy-cb-doc-id")
             .verifyComplete();
     }
 }

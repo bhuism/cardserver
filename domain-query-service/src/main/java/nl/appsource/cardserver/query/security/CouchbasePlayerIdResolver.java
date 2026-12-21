@@ -6,7 +6,9 @@ import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
@@ -47,6 +49,27 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
                 return Mono.empty();
             })
             .switchIfEmpty(Mono.defer(() -> resolveFromCouchbase(jwt, subject, fallbackId)));
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        warmCache()
+            .subscribe(
+                count -> log.info("Warmed Redis user subject-to-id cache with {} entries", count),
+                ex -> log.warn("Failed to warm Redis user subject-to-id cache on startup", ex)
+            );
+    }
+
+    public Mono<Long> warmCache() {
+        return userRepository.findAll()
+            .filter(user -> user.getId() != null && !user.getId().isBlank()
+                && user.getSubject() != null && !user.getSubject().isBlank())
+            .flatMap(user -> cacheMapping(user.getSubject(), user.getId()).thenReturn(user.getId()))
+            .count()
+            .onErrorResume(ex -> {
+                log.warn("Error while warming Redis user subject-to-id cache from Couchbase", ex);
+                return Mono.just(0L);
+            });
     }
 
     private Mono<String> resolveFromCouchbase(final Jwt jwt, final String subject, final String fallbackId) {

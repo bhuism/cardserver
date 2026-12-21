@@ -22,6 +22,7 @@ configMaps:
       KEYCLOAK_ISSUER_URI: https://auth.impl.nl/realms/klaversjassen
       AUTH_ISSUER_URI: https://auth.impl.nl/realms/klaversjassen
       AUTH_JWK_SET_URI: https://auth.impl.nl/realms/klaversjassen/protocol/openid-connect/certs
+      DOMAIN_QUERY_SERVICE_URL: http://cardserver-domain-query-service:8082
 
 # -- Shared secrets for Couchbase authentication
 secrets:

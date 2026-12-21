@@ -14,6 +14,7 @@ public class SseStreamProperties {
     private Duration jwtExpiryBuffer = Duration.ofSeconds(10);
     private int backpressureBufferSize = 256;
     private long batchSize = 100L;
+    private String queryServiceUrl = "";
 
     public String getStreamKey() {
         return streamKey;
@@ -61,5 +62,13 @@ public class SseStreamProperties {
 
     public void setBatchSize(final long value) {
         this.batchSize = value;
+    }
+
+    public String getQueryServiceUrl() {
+        return queryServiceUrl;
+    }
+
+    public void setQueryServiceUrl(final String value) {
+        this.queryServiceUrl = value;
     }
 }
