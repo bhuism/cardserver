@@ -5,7 +5,7 @@ sessionId: session-261218-112831-1oog
 # Requirements
 
 ### Overview & Goals
-Refactor the existing `cardserver` Klaverjas card game backend (Java 25, Spring Boot 4.0.2, Maven) into a stateless, reactive CQRS + SSE microservices architecture with strict Single Responsibility Principle (SRP) and Separation of Concerns.
+Refactor the existing `cardserver` Klaverjas card game backend (Java 25, Spring Boot 4.0.2, Maven) into a stateless, reactive CQRS + SSE microservices architecture with strict Single Responsibility Principle (SRP) and Separation of Concerns (Soc).
 
 Key goals:
 - **Stateless OAuth2/OIDC security:** Replace the current DB-backed `MyJwtAuthenticationConverter` with local Keycloak JWKS JWT validation across all HTTP services (no Spring API Gateway, no Redis sessions).
