@@ -3,13 +3,17 @@ package nl.appsource.cardserver.security;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -82,5 +86,47 @@ class KeycloakReactiveJwtConverterTest {
         assertFalse(AuthorizationPredicates.isSelf("p1", "p2"));
         assertTrue(AuthorizationPredicates.isRecipient("p2", Set.of("p2", "p3")));
         assertFalse(AuthorizationPredicates.isRecipient("p1", Set.of("p2", "p3")));
+    }
+
+    @Test
+    void usesCustomPlayerIdResolverForPrincipalName() {
+        final PlayerIdResolver resolver = jwt -> Mono.just("couchbase-user-id-1");
+        final KeycloakReactiveJwtConverter converter = new KeycloakReactiveJwtConverter("cardserver", resolver);
+
+        final Jwt jwt = Jwt.withTokenValue("token-value")
+            .header("alg", "RS256")
+            .subject("keycloak-sub-123")
+            .build();
+
+        StepVerifier.create(converter.convert(jwt))
+            .assertNext(token -> assertEquals("couchbase-user-id-1", token.getName()))
+            .verifyComplete();
+    }
+
+    @Test
+    void resolveCurrentPlayerIdPrefersSecurityContextAndFallsBackToResolver() {
+        final AtomicInteger calls = new AtomicInteger();
+        final PlayerIdResolver resolver = jwt -> Mono.fromSupplier(() -> {
+            calls.incrementAndGet();
+            return "resolved-from-fallback";
+        });
+
+        final Jwt jwt = Jwt.withTokenValue("token-value")
+            .header("alg", "RS256")
+            .subject("keycloak-sub-123")
+            .build();
+
+        final JwtAuthenticationToken auth = new JwtAuthenticationToken(jwt, List.of(), "couchbase-user-id-1");
+
+        StepVerifier.create(resolver.resolveCurrentPlayerId(jwt)
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth)))
+            .expectNext("couchbase-user-id-1")
+            .verifyComplete();
+        assertEquals(0, calls.get());
+
+        StepVerifier.create(resolver.resolveCurrentPlayerId(jwt))
+            .expectNext("resolved-from-fallback")
+            .verifyComplete();
+        assertEquals(1, calls.get());
     }
 }

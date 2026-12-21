@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +25,7 @@ public class SseStreamController implements SseStreamApi {
     private final StreamEventSource eventSource;
     private final SseEventFilterAndSanitizer sanitizer;
     private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
     private final SseStreamProperties properties;
     private final Clock clock;
 
@@ -31,12 +33,14 @@ public class SseStreamController implements SseStreamApi {
         final StreamEventSource eventSource,
         final SseEventFilterAndSanitizer sanitizer,
         final JwtClaimExtractor claimExtractor,
+        final PlayerIdResolver playerIdResolver,
         final SseStreamProperties properties,
         final Clock clock
     ) {
         this.eventSource = eventSource;
         this.sanitizer = sanitizer;
         this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
         this.properties = properties;
         this.clock = clock;
     }
@@ -47,25 +51,27 @@ public class SseStreamController implements SseStreamApi {
         final Jwt jwt
     ) {
         log.info("Starting event stream after event {}", lastEventId);
-        final String playerId = claimExtractor.extractPlayerId(jwt);
         final Optional<Duration> remainingOpt = computeRemainingDuration(jwt);
         if (remainingOpt.isPresent() && (remainingOpt.get().isZero() || remainingOpt.get().isNegative())) {
             return Flux.empty();
         }
 
-        final Flux<ServerSentEvent<EventEnvelope<?>>> domainEvents = eventSource.streamEvents(lastEventId)
-            .mapNotNull(envelope -> sanitizer.filterAndSanitize(envelope, playerId).orElse(null))
-            .onBackpressureBuffer(properties.getBackpressureBufferSize(), BufferOverflowStrategy.DROP_OLDEST)
-            .map(this::toSse);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMapMany(playerId -> {
+                final Flux<ServerSentEvent<EventEnvelope<?>>> domainEvents = eventSource.streamEvents(lastEventId)
+                    .mapNotNull(envelope -> sanitizer.filterAndSanitize(envelope, playerId).orElse(null))
+                    .onBackpressureBuffer(properties.getBackpressureBufferSize(), BufferOverflowStrategy.DROP_OLDEST)
+                    .map(this::toSse);
 
-        final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(properties.getHeartbeatInterval())
-            .onBackpressureDrop()
-            .map(tick -> ServerSentEvent.<EventEnvelope<?>>builder().comment("heartbeat").build());
+                final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(properties.getHeartbeatInterval())
+                    .onBackpressureDrop()
+                    .map(tick -> ServerSentEvent.<EventEnvelope<?>>builder().comment("heartbeat").build());
 
-        final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats);
-        return remainingOpt
-            .map(duration -> merged.takeUntilOther(Mono.delay(duration)))
-            .orElse(merged);
+                final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats);
+                return remainingOpt
+                    .map(duration -> merged.takeUntilOther(Mono.delay(duration)))
+                    .orElse(merged);
+            });
     }
 
     private Optional<Duration> computeRemainingDuration(final Jwt jwt) {

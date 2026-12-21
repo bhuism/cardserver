@@ -22,11 +22,15 @@ public class KeycloakReactiveJwtConverter implements Converter<Jwt, Mono<Abstrac
     private static final String ROLE_PREFIX = "ROLE_";
 
     private final String clientId;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public KeycloakReactiveJwtConverter(final String clientId, final JwtClaimExtractor claimExtractor) {
+        this(clientId, jwt -> Mono.fromSupplier(() -> claimExtractor.extractPlayerId(jwt)));
+    }
+
+    public KeycloakReactiveJwtConverter(final String clientId, final PlayerIdResolver playerIdResolver) {
         this.clientId = clientId;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
@@ -34,8 +38,8 @@ public class KeycloakReactiveJwtConverter implements Converter<Jwt, Mono<Abstrac
         final Set<GrantedAuthority> authorities = new LinkedHashSet<>();
         extractRealmRoles(jwt, authorities);
         extractResourceRoles(jwt, authorities);
-        final String principalName = claimExtractor.extractPlayerId(jwt);
-        return Mono.just(new JwtAuthenticationToken(jwt, authorities, principalName));
+        return playerIdResolver.resolvePlayerId(jwt)
+            .map(principalName -> new JwtAuthenticationToken(jwt, authorities, principalName));
     }
 
     private void extractRealmRoles(final Jwt jwt, final Set<GrantedAuthority> authorities) {

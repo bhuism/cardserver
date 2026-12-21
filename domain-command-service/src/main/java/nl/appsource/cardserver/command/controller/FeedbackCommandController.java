@@ -5,7 +5,7 @@ import nl.appsource.cardserver.command.api.FeedbackCommandApi;
 import nl.appsource.cardserver.command.service.FeedbackCommandService;
 import nl.appsource.cardserver.contracts.model.CreateFeedbackRequest;
 import nl.appsource.cardserver.contracts.model.FeedbackDto;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -15,21 +15,22 @@ import reactor.core.publisher.Mono;
 public class FeedbackCommandController implements FeedbackCommandApi {
 
     private final FeedbackCommandService feedbackCommandService;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public FeedbackCommandController(
         final FeedbackCommandService feedbackCommandService,
-        final JwtClaimExtractor claimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
         this.feedbackCommandService = feedbackCommandService;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
     public Mono<FeedbackDto> createFeedback(final Mono<CreateFeedbackRequest> request, final Jwt jwt) {
         log.info("Creating feedback");
-        return request.flatMap(createFeedbackRequest ->
-            feedbackCommandService.createFeedback(claimExtractor.extractPlayerId(jwt), createFeedbackRequest)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> request.flatMap(createFeedbackRequest ->
+                feedbackCommandService.createFeedback(playerId, createFeedbackRequest)
+            ));
     }
 }

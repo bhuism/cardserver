@@ -16,6 +16,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Optional;
 
 @Service
 public class UserCommandService {
@@ -23,22 +24,39 @@ public class UserCommandService {
     private final UserRepository userRepository;
     private final JwtClaimExtractor claimExtractor;
     private final CommandStreamPublisher streamPublisher;
+    private final CouchbasePlayerIdResolver playerIdResolver;
 
     public UserCommandService(
         final UserRepository userRepository,
         final JwtClaimExtractor claimExtractor,
-        final CommandStreamPublisher streamPublisher
+        final CommandStreamPublisher streamPublisher,
+        final CouchbasePlayerIdResolver playerIdResolver
     ) {
         this.userRepository = userRepository;
         this.claimExtractor = claimExtractor;
         this.streamPublisher = streamPublisher;
+        this.playerIdResolver = playerIdResolver;
     }
 
     public Mono<UserDto> loadUser(final Jwt jwt) {
-        final String playerId = claimExtractor.extractPlayerId(jwt);
+        final String fallbackId = claimExtractor.extractPlayerId(jwt);
+        final String subject = jwt.getSubject();
+        final Optional<String> emailOpt = claimExtractor.extractEmail(jwt);
+        final String email = emailOpt.orElse(fallbackId + "@unknown.local");
         final Instant now = Instant.now();
-        return userRepository.findById(playerId)
+
+        final Mono<User> existingUser = (subject != null && !subject.isBlank()
+            ? userRepository.findBySubject(subject)
+            : Mono.<User>empty())
+            .switchIfEmpty(Mono.defer(() -> userRepository.findById(fallbackId)))
+            .switchIfEmpty(Mono.defer(() -> emailOpt.map(userRepository::findByEmail).orElseGet(Mono::empty)));
+
+        return existingUser
             .flatMap(existing -> {
+                if (subject != null && !subject.isBlank()
+                    && (existing.getSubject() == null || existing.getSubject().isBlank())) {
+                    existing.setSubject(subject);
+                }
                 existing.setLastLogin(now);
                 existing.setUpdated(now);
                 claimExtractor.extractPhotoUrl(jwt).ifPresent(existing::setPhotoURL);
@@ -46,11 +64,11 @@ public class UserCommandService {
             })
             .switchIfEmpty(Mono.defer(() -> {
                 final User user = new User();
-                user.setId(playerId);
-                user.setCreator(playerId);
-                user.setSubject(jwt.getSubject());
-                user.setEmail(claimExtractor.extractEmail(jwt).orElse(playerId + "@unknown.local"));
-                final String name = claimExtractor.extractName(jwt).orElse(playerId);
+                user.setId(fallbackId);
+                user.setCreator(fallbackId);
+                user.setSubject(subject);
+                user.setEmail(email);
+                final String name = claimExtractor.extractName(jwt).orElse(fallbackId);
                 user.setName(name);
                 user.setDisplayName(name);
                 user.setPhotoURL(claimExtractor.extractPhotoUrl(jwt).orElse(null));
@@ -61,6 +79,7 @@ public class UserCommandService {
                 user.setInvites(new ArrayList<>());
                 return userRepository.save(user);
             }))
+            .flatMap(saved -> playerIdResolver.cacheMapping(subject, saved.getId()).thenReturn(saved))
             .map(UserDocumentMapper::toDto);
     }
 

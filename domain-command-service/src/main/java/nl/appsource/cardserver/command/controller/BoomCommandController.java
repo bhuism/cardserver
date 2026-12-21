@@ -6,7 +6,7 @@ import nl.appsource.cardserver.command.service.BoomCommandService;
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.CreateBoomRequest;
 import nl.appsource.cardserver.contracts.model.GameDto;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -16,27 +16,29 @@ import reactor.core.publisher.Mono;
 public class BoomCommandController implements BoomCommandApi {
 
     private final BoomCommandService boomCommandService;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public BoomCommandController(
         final BoomCommandService boomCommandService,
-        final JwtClaimExtractor claimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
         this.boomCommandService = boomCommandService;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
     public Mono<BoomDto> createBoom(final Mono<CreateBoomRequest> request, final Jwt jwt) {
         log.info("Creating boom");
-        return request.flatMap(createBoomRequest ->
-            boomCommandService.createBoom(claimExtractor.extractPlayerId(jwt), createBoomRequest)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> request.flatMap(createBoomRequest ->
+                boomCommandService.createBoom(playerId, createBoomRequest)
+            ));
     }
 
     @Override
     public Mono<GameDto> playBoom(final String boomId, final Jwt jwt) {
         log.info("Playing boom {}", boomId);
-        return boomCommandService.playBoom(claimExtractor.extractPlayerId(jwt), boomId);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> boomCommandService.playBoom(playerId, boomId));
     }
 }

@@ -1,0 +1,166 @@
+package nl.appsource.cardserver.command;
+
+import nl.appsource.cardserver.command.service.CommandStreamPublisher;
+import nl.appsource.cardserver.command.service.CouchbasePlayerIdResolver;
+import nl.appsource.cardserver.command.service.UserCommandService;
+import nl.appsource.cardserver.documents.entity.User;
+import nl.appsource.cardserver.documents.repository.UserRepository;
+import nl.appsource.cardserver.events.RedisStreams;
+import nl.appsource.cardserver.security.JwtClaimExtractor;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.core.ReactiveHashOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.security.oauth2.jwt.Jwt;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class UserCommandServiceAndResolverTest {
+
+    private ReactiveStringRedisTemplate redisTemplate;
+    private ReactiveHashOperations<String, Object, Object> hashOps;
+    private UserRepository userRepository;
+    private CommandStreamPublisher streamPublisher;
+    private CouchbasePlayerIdResolver resolver;
+    private UserCommandService userCommandService;
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() {
+        redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        hashOps = mock(ReactiveHashOperations.class);
+        when(redisTemplate.opsForHash()).thenReturn(hashOps);
+        userRepository = mock(UserRepository.class);
+        streamPublisher = mock(CommandStreamPublisher.class);
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        resolver = new CouchbasePlayerIdResolver(redisTemplate, userRepository, claimExtractor);
+        userCommandService = new UserCommandService(userRepository, claimExtractor, streamPublisher, resolver);
+    }
+
+    @Test
+    void resolverReturnsCachedUserIdOnRedisHitWithoutQueryingCouchbase() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("kc-sub-1")
+            .build();
+        when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1")).thenReturn(Mono.just("legacy-doc-id"));
+
+        StepVerifier.create(resolver.resolvePlayerId(jwt))
+            .expectNext("legacy-doc-id")
+            .verifyComplete();
+
+        verify(userRepository, never()).findBySubject(any());
+    }
+
+    @Test
+    void resolverFallsBackToCouchbaseBySubjectAndPopulatesRedisOnMiss() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("kc-sub-2")
+            .claim("email", "alice@example.com")
+            .build();
+        final User user = new User();
+        user.setId("legacy-doc-2");
+        user.setSubject("kc-sub-2");
+
+        when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2")).thenReturn(Mono.empty());
+        when(userRepository.findBySubject("kc-sub-2")).thenReturn(Mono.just(user));
+        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "legacy-doc-2")).thenReturn(Mono.just(true));
+
+        StepVerifier.create(resolver.resolvePlayerId(jwt))
+            .expectNext("legacy-doc-2")
+            .verifyComplete();
+
+        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "legacy-doc-2");
+    }
+
+    @Test
+    void resolverFallsBackToSubjectWhenUserDoesNotExistYet() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("new-sub-3")
+            .claim("email", "new@example.com")
+            .build();
+
+        when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-sub-3")).thenReturn(Mono.empty());
+        when(userRepository.findBySubject("new-sub-3")).thenReturn(Mono.empty());
+        when(userRepository.findById("new-sub-3")).thenReturn(Mono.empty());
+        when(userRepository.findByEmail("new@example.com")).thenReturn(Mono.empty());
+
+        StepVerifier.create(resolver.resolvePlayerId(jwt))
+            .expectNext("new-sub-3")
+            .verifyComplete();
+
+        verify(hashOps, never()).put(any(), any(), any());
+    }
+
+    @Test
+    void loadUserLinksLegacyUserByEmailBackfillsSubjectAndCachesMapping() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("kc-sub-legacy")
+            .claim("email", "legacy@example.com")
+            .claim("name", "Legacy Player")
+            .build();
+
+        final User legacyUser = new User();
+        legacyUser.setId("legacy-doc-id-99");
+        legacyUser.setEmail("legacy@example.com");
+        legacyUser.setDisplayName("Legacy");
+
+        when(userRepository.findBySubject("kc-sub-legacy")).thenReturn(Mono.empty());
+        when(userRepository.findById("kc-sub-legacy")).thenReturn(Mono.empty());
+        when(userRepository.findByEmail("legacy@example.com")).thenReturn(Mono.just(legacyUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-legacy", "legacy-doc-id-99"))
+            .thenReturn(Mono.just(true));
+
+        StepVerifier.create(userCommandService.loadUser(jwt))
+            .assertNext(dto -> {
+                assertEquals("legacy-doc-id-99", dto.id());
+                assertEquals("kc-sub-legacy", dto.subject());
+            })
+            .verifyComplete();
+
+        final ArgumentCaptor<User> savedCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedCaptor.capture());
+        assertEquals("legacy-doc-id-99", savedCaptor.getValue().getId());
+        assertEquals("kc-sub-legacy", savedCaptor.getValue().getSubject());
+        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-legacy", "legacy-doc-id-99");
+    }
+
+    @Test
+    void loadUserCreatesNewUserWithSubjectAsIdAndCachesMapping() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("brand-new-sub")
+            .claim("email", "brandnew@example.com")
+            .claim("name", "Brand New")
+            .build();
+
+        when(userRepository.findBySubject("brand-new-sub")).thenReturn(Mono.empty());
+        when(userRepository.findById("brand-new-sub")).thenReturn(Mono.empty());
+        when(userRepository.findByEmail("brandnew@example.com")).thenReturn(Mono.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub"))
+            .thenReturn(Mono.just(true));
+
+        StepVerifier.create(userCommandService.loadUser(jwt))
+            .assertNext(dto -> {
+                assertEquals("brand-new-sub", dto.id());
+                assertEquals("brand-new-sub", dto.subject());
+                assertEquals("Brand New", dto.displayName());
+            })
+            .verifyComplete();
+
+        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "brand-new-sub", "brand-new-sub");
+    }
+}

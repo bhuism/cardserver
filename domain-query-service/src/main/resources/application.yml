@@ -11,6 +11,9 @@ spring:
   data:
     couchbase:
       bucket-name: ${COUCHBASE_BUCKET:cardserver}
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   security:
     oauth2:
       resourceserver:

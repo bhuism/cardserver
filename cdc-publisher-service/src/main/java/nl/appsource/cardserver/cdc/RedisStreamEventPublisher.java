@@ -1,7 +1,12 @@
 package nl.appsource.cardserver.cdc;
 
+import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.EventEnvelopeCodec;
+import nl.appsource.cardserver.events.RedisStreams;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.connection.ReactiveRedisConnection;
 import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.ByteBufferRecord;
@@ -17,6 +22,8 @@ import java.util.Map;
 
 @Service
 public class RedisStreamEventPublisher {
+
+    private static final Logger LOG = LoggerFactory.getLogger(RedisStreamEventPublisher.class);
 
     private final ReactiveRedisConnectionFactory connectionFactory;
     private final EventEnvelopeCodec envelopeCodec;
@@ -51,8 +58,30 @@ public class RedisStreamEventPublisher {
 
         return Mono.usingWhen(
             Mono.fromSupplier(connectionFactory::getReactiveConnection),
-            connection -> connection.streamCommands().xAdd(record, options),
+            connection -> cacheUserSubjectIfPresent(connection, envelope)
+                .then(connection.streamCommands().xAdd(record, options)),
             connection -> Mono.fromRunnable(connection::close)
         );
+    }
+
+    private Mono<Void> cacheUserSubjectIfPresent(
+        final ReactiveRedisConnection connection,
+        final EventEnvelope<?> envelope
+    ) {
+        if (envelope.payload() instanceof UserDto userDto
+            && userDto.subject() != null && !userDto.subject().isBlank()
+            && userDto.id() != null && !userDto.id().isBlank()) {
+            return connection.hashCommands().hSet(
+                ByteBuffer.wrap(RedisStreams.USER_SUBJECT_TO_ID_KEY.getBytes(StandardCharsets.UTF_8)),
+                ByteBuffer.wrap(userDto.subject().getBytes(StandardCharsets.UTF_8)),
+                ByteBuffer.wrap(userDto.id().getBytes(StandardCharsets.UTF_8))
+            )
+                .onErrorResume(ex -> {
+                    LOG.warn("Failed to cache user subject mapping for subject {} -> {}", userDto.subject(), userDto.id(), ex);
+                    return Mono.empty();
+                })
+                .then();
+        }
+        return Mono.empty();
     }
 }

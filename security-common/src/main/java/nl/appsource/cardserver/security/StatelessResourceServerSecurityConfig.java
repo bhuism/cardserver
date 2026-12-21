@@ -12,6 +12,7 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -28,11 +29,17 @@ public class StatelessResourceServerSecurityConfig {
 
     @Bean
     @ConditionalOnMissingBean
+    public PlayerIdResolver playerIdResolver(final JwtClaimExtractor jwtClaimExtractor) {
+        return jwt -> Mono.fromSupplier(() -> jwtClaimExtractor.extractPlayerId(jwt));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public KeycloakReactiveJwtConverter keycloakReactiveJwtConverter(
         final CardserverSecurityProperties properties,
-        final JwtClaimExtractor jwtClaimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
-        return new KeycloakReactiveJwtConverter(properties.getClientId(), jwtClaimExtractor);
+        return new KeycloakReactiveJwtConverter(properties.getClientId(), playerIdResolver);
     }
 
     @Bean

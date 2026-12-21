@@ -15,7 +15,7 @@ import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.query.api.ResyncApi;
 import nl.appsource.cardserver.query.sanitizer.GameVisibilitySanitizer;
 import nl.appsource.cardserver.query.sanitizer.UserVisibilitySanitizer;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import nl.appsource.cardserver.webflux.NotFoundException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,7 +33,7 @@ public class ResyncController implements ResyncApi {
     private final GameVisibilitySanitizer gameSanitizer;
     private final UserVisibilitySanitizer userSanitizer;
     private final UserQueryController userQueryController;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public ResyncController(
         final UserRepository userRepository,
@@ -42,7 +42,7 @@ public class ResyncController implements ResyncApi {
         final GameVisibilitySanitizer gameSanitizer,
         final UserVisibilitySanitizer userSanitizer,
         final UserQueryController userQueryController,
-        final JwtClaimExtractor claimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
@@ -50,42 +50,44 @@ public class ResyncController implements ResyncApi {
         this.gameSanitizer = gameSanitizer;
         this.userSanitizer = userSanitizer;
         this.userQueryController = userQueryController;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
     public Mono<ResyncSnapshotDto> getResyncSnapshot(final Integer limit, final Jwt jwt) {
         log.info("Getting resync snapshot with limit {}", limit);
-        final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
 
-        final Mono<UserDto> selfMono = userRepository.findById(playerId)
-            .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
-            .map(userSanitizer::toSelf);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> {
+                final Mono<UserDto> selfMono = userRepository.findById(playerId)
+                    .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
+                    .map(userSanitizer::toSelf);
 
-        final Mono<List<PublicUserDto>> friendsMono = userRepository.getFriends(playerId)
-            .map(userSanitizer::toPublic)
-            .collectList();
+                final Mono<List<PublicUserDto>> friendsMono = userRepository.getFriends(playerId)
+                    .map(userSanitizer::toPublic)
+                    .collectList();
 
-        final Mono<List<GameDto>> gamesMono = gameRepository.findGamesByUserId(playerId, safeLimit)
-            .map(GameDocumentMapper::toDto)
-            .map(dto -> gameSanitizer.sanitizeForPlayer(dto, playerId))
-            .collectList();
+                final Mono<List<GameDto>> gamesMono = gameRepository.findGamesByUserId(playerId, safeLimit)
+                    .map(GameDocumentMapper::toDto)
+                    .map(dto -> gameSanitizer.sanitizeForPlayer(dto, playerId))
+                    .collectList();
 
-        final Mono<List<BoomDto>> boomsMono = boomRepository.findBoomsByUserId(playerId, safeLimit)
-            .map(BoomDocumentMapper::toDto)
-            .collectList();
+                final Mono<List<BoomDto>> boomsMono = boomRepository.findBoomsByUserId(playerId, safeLimit)
+                    .map(BoomDocumentMapper::toDto)
+                    .collectList();
 
-        final Mono<InvitesDto> invitesMono = userQueryController.computeInvites(playerId);
+                final Mono<InvitesDto> invitesMono = userQueryController.computeInvites(playerId);
 
-        return Mono.zip(selfMono, friendsMono, gamesMono, boomsMono, invitesMono)
-            .map(tuple -> new ResyncSnapshotDto(
-                tuple.getT1(),
-                tuple.getT2(),
-                tuple.getT3(),
-                tuple.getT4(),
-                tuple.getT5(),
-                null
-            ));
+                return Mono.zip(selfMono, friendsMono, gamesMono, boomsMono, invitesMono)
+                    .map(tuple -> new ResyncSnapshotDto(
+                        tuple.getT1(),
+                        tuple.getT2(),
+                        tuple.getT3(),
+                        tuple.getT4(),
+                        tuple.getT5(),
+                        null
+                    ));
+            });
     }
 }

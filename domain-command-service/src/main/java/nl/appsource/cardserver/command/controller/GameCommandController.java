@@ -6,7 +6,7 @@ import nl.appsource.cardserver.command.service.GameCommandService;
 import nl.appsource.cardserver.contracts.model.CreateGameRequest;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.GameEventCommand;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -16,35 +16,38 @@ import reactor.core.publisher.Mono;
 public class GameCommandController implements GameCommandApi {
 
     private final GameCommandService gameCommandService;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public GameCommandController(
         final GameCommandService gameCommandService,
-        final JwtClaimExtractor claimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
         this.gameCommandService = gameCommandService;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
     public Mono<GameDto> createGame(final Mono<CreateGameRequest> request, final Jwt jwt) {
         log.info("Creating game");
-        return request.flatMap(createGameRequest ->
-            gameCommandService.createGame(claimExtractor.extractPlayerId(jwt), createGameRequest)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> request.flatMap(createGameRequest ->
+                gameCommandService.createGame(playerId, createGameRequest)
+            ));
     }
 
     @Override
     public Mono<Void> deleteGame(final String gameId, final Jwt jwt) {
         log.info("Deleting game {}", gameId);
-        return gameCommandService.deleteGame(claimExtractor.extractPlayerId(jwt), gameId);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> gameCommandService.deleteGame(playerId, gameId));
     }
 
     @Override
     public Mono<Void> submitGameEvent(final String gameId, final Mono<GameEventCommand> command, final Jwt jwt) {
         log.info("Submitting game event for game {}", gameId);
-        return command.flatMap(gameEventCommand ->
-            gameCommandService.submitGameEvent(claimExtractor.extractPlayerId(jwt), gameId, gameEventCommand)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> command.flatMap(gameEventCommand ->
+                gameCommandService.submitGameEvent(playerId, gameId, gameEventCommand)
+            ));
     }
 }

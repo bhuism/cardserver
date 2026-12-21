@@ -7,7 +7,7 @@ import nl.appsource.cardserver.contracts.model.CreateInviteRequest;
 import nl.appsource.cardserver.contracts.model.UpdatePreferencesRequest;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -17,43 +17,47 @@ import reactor.core.publisher.Mono;
 public class UserCommandController implements UserCommandApi {
 
     private final UserCommandService userCommandService;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public UserCommandController(
         final UserCommandService userCommandService,
-        final JwtClaimExtractor claimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
         this.userCommandService = userCommandService;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
     public Mono<UserDto> updatePreferences(final Mono<UpdatePreferencesRequest> request, final Jwt jwt) {
         log.info("Updating user preferences");
-        return request.flatMap(updatePreferencesRequest ->
-            userCommandService.updatePreferences(claimExtractor.extractPlayerId(jwt), updatePreferencesRequest)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> request.flatMap(updatePreferencesRequest ->
+                userCommandService.updatePreferences(playerId, updatePreferencesRequest)
+            ));
     }
 
     @Override
     public Mono<UserDto> createInvite(final Mono<CreateInviteRequest> request, final Jwt jwt) {
         log.info("Creating invite");
-        return request.flatMap(createInviteRequest ->
-            userCommandService.createInvite(claimExtractor.extractPlayerId(jwt), createInviteRequest)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> request.flatMap(createInviteRequest ->
+                userCommandService.createInvite(playerId, createInviteRequest)
+            ));
     }
 
     @Override
     public Mono<UserDto> deleteInvite(final String targetUserId, final Jwt jwt) {
         log.info("Deleting invite for user {}", targetUserId);
-        return userCommandService.deleteInvite(claimExtractor.extractPlayerId(jwt), targetUserId);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> userCommandService.deleteInvite(playerId, targetUserId));
     }
 
     @Override
     public Mono<Void> sendMessage(final Mono<UserMessageDto> message, final Jwt jwt) {
         log.info("Sending user message");
-        return message.flatMap(userMessageDto ->
-            userCommandService.sendMessage(claimExtractor.extractPlayerId(jwt), userMessageDto)
-        );
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> message.flatMap(userMessageDto ->
+                userCommandService.sendMessage(playerId, userMessageDto)
+            ));
     }
 }

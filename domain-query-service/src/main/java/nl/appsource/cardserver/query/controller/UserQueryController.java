@@ -7,7 +7,7 @@ import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.query.api.UserQueryApi;
 import nl.appsource.cardserver.query.sanitizer.UserVisibilitySanitizer;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.security.PlayerIdResolver;
 import nl.appsource.cardserver.webflux.NotFoundException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,25 +23,25 @@ public class UserQueryController implements UserQueryApi {
 
     private final UserRepository userRepository;
     private final UserVisibilitySanitizer sanitizer;
-    private final JwtClaimExtractor claimExtractor;
+    private final PlayerIdResolver playerIdResolver;
 
     public UserQueryController(
         final UserRepository userRepository,
         final UserVisibilitySanitizer sanitizer,
-        final JwtClaimExtractor claimExtractor
+        final PlayerIdResolver playerIdResolver
     ) {
         this.userRepository = userRepository;
         this.sanitizer = sanitizer;
-        this.claimExtractor = claimExtractor;
+        this.playerIdResolver = playerIdResolver;
     }
 
     @Override
     public Mono<UserDto> getSelf(final Jwt jwt) {
         log.info("Getting current user");
-        final String playerId = claimExtractor.extractPlayerId(jwt);
-        return userRepository.findById(playerId)
-            .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
-            .map(sanitizer::toSelf);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(playerId -> userRepository.findById(playerId)
+                .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
+                .map(sanitizer::toSelf));
     }
 
     @Override
@@ -55,16 +55,16 @@ public class UserQueryController implements UserQueryApi {
     @Override
     public Flux<PublicUserDto> getFriends(final Jwt jwt) {
         log.info("Getting current user's friends");
-        final String playerId = claimExtractor.extractPlayerId(jwt);
-        return userRepository.getFriends(playerId)
-            .map(sanitizer::toPublic);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMapMany(playerId -> userRepository.getFriends(playerId)
+                .map(sanitizer::toPublic));
     }
 
     @Override
     public Mono<InvitesDto> getInvites(final Jwt jwt) {
         log.info("Getting current user's invites");
-        final String playerId = claimExtractor.extractPlayerId(jwt);
-        return computeInvites(playerId);
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMap(this::computeInvites);
     }
 
     public Mono<InvitesDto> computeInvites(final String playerId) {
