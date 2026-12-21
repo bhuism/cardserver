@@ -67,6 +67,7 @@ public class StatelessResourceServerSecurityConfig {
         config.setAllowCredentials(true);
         config.setAllowedOrigins(properties.getAllowedOrigins());
         config.setAllowedHeaders(List.of("*"));
+        config.setExposedHeaders(List.of("CardServerVersion"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         final UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

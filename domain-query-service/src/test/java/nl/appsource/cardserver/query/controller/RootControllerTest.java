@@ -77,6 +77,7 @@ class RootControllerTest {
             .uri("/version.json")
             .exchange()
             .expectStatus().isOk()
+            .expectHeader().value("CardServerVersion", value -> assertThat(value).matches("[0-9a-f]{7,40}"))
             .expectBody()
             .jsonPath("$.service").isEqualTo("domain-query-service");
     }

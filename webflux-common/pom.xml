@@ -12,6 +12,8 @@
 
     <properties>
         <spring-boot.build-image.skip>true</spring-boot.build-image.skip>
+        <spring-boot.repackage.skip>true</spring-boot.repackage.skip>
+        <git-commit-id.skip>true</git-commit-id.skip>
     </properties>
 
     <dependencies>
@@ -22,21 +24,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jackson</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-configuration-processor</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.projectreactor</groupId>
-            <artifactId>reactor-test</artifactId>
-            <scope>test</scope>
         </dependency>
     </dependencies>
 
