@@ -235,11 +235,11 @@ paths:
       tags:
         - Meta
       operationId: version
-      summary: Get service name metadata
+      summary: Get service version, git metadata, and runtime metrics
       security: []
       responses:
         '200':
-          description: Service metadata map
+          description: Service version, git commit metadata, and JVM runtime metrics
           content:
             application/json:
               schema:

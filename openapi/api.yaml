@@ -581,12 +581,12 @@ paths:
       tags:
         - Meta
       operationId: version
-      summary: Get service name metadata
-      description: Public endpoint returning the service identifier. Served by `domain-query-service`.
+      summary: Get service version, git metadata, and runtime metrics
+      description: Public endpoint returning service identity, git commit/build metadata, and JVM runtime metrics. Served by `domain-query-service`.
       security: []
       responses:
         '200':
-          description: Service metadata map
+          description: Service version, git commit metadata, and JVM runtime metrics
           content:
             application/json:
               schema:

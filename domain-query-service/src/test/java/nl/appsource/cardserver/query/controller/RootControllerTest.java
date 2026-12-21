@@ -84,7 +84,20 @@ class RootControllerTest {
             .expectStatus().isOk()
             .expectHeader().value("CardServerVersion", value -> assertThat(value).matches("[0-9a-f]{7,40}"))
             .expectBody()
-            .jsonPath("$.service").isEqualTo("domain-query-service");
+            .jsonPath("$.service").isEqualTo("domain-query-service")
+            .jsonPath("$.gitHash").value(value -> assertThat(value.toString()).matches("[0-9a-f]{7,40}"))
+            .jsonPath("$.gitShortHash").value(value -> assertThat(value.toString()).matches("[0-9a-f]{7,40}"))
+            .jsonPath("$.gitBranch").isNotEmpty()
+            .jsonPath("$.javaVersion").isNotEmpty()
+            .jsonPath("$.springBootVersion").isNotEmpty()
+            .jsonPath("$.startedAt").isNotEmpty()
+            .jsonPath("$.uptimeSeconds").value(value -> assertThat(Long.parseLong(value.toString())).isGreaterThanOrEqualTo(0L))
+            .jsonPath("$.timestamp").isNotEmpty()
+            .jsonPath("$.availableProcessors").value(value -> assertThat(Integer.parseInt(value.toString())).isPositive())
+            .jsonPath("$.activeThreads").value(value -> assertThat(Integer.parseInt(value.toString())).isPositive())
+            .jsonPath("$.memoryUsedBytes").value(value -> assertThat(Long.parseLong(value.toString())).isGreaterThanOrEqualTo(0L))
+            .jsonPath("$.memoryTotalBytes").value(value -> assertThat(Long.parseLong(value.toString())).isPositive())
+            .jsonPath("$.memoryMaxBytes").value(value -> assertThat(Long.parseLong(value.toString())).isPositive());
     }
 
     @Test
