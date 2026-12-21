@@ -19,9 +19,9 @@ configMaps:
       REDIS_PORT: "6379"
       COUCHBASE_HOST: couchbase-0.couchbase-main.couchbase.svc.cluster.local,couchbase-1.couchbase-main.couchbase.svc.cluster.local,couchbase-2.couchbase-main.couchbase.svc.cluster.local
       COUCHBASE_BUCKET: cardserver
-      KEYCLOAK_ISSUER_URI: https://auth.odee.net/realms/cardserver
-      AUTH_ISSUER_URI: https://auth.odee.net/realms/cardserver
-      AUTH_JWK_SET_URI: https://auth.odee.net/realms/cardserver/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER_URI: https://auth.imp.nl/realms/cardserver
+      AUTH_ISSUER_URI: https://auth.imp.nl/realms/cardserver
+      AUTH_JWK_SET_URI: https://auth.imp.nl/realms/cardserver/protocol/openid-connect/certs
 
 # -- Shared secrets for Couchbase authentication
 secrets:
