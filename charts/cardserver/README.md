@@ -56,9 +56,11 @@ The `values.yaml` file exposes configuration options for the suite:
 | `COUCHBASE_USERNAME` | Couchbase credentials username | `cardserver` |
 | `COUCHBASE_PASSWORD` | Couchbase credentials password | `cardserver` |
 
-### Routing (Gateway API)
+### Ingress (`ingress.main`)
 
-The Cardserver suite uses a Kubernetes Gateway API `HTTPRoute` (`route.main`, enabled by default) to expose all HTTP services under `api.klaversjassen.nl`:
+The Cardserver suite uses a standard Kubernetes `Ingress` (`networking.k8s.io/v1`, `ingress.main`, enabled by default with `className: nginx-external`) to expose HTTP services under `api.klaversjassen.nl`:
 - `/api/v1/stream` and `/schema/stream-api.yaml` → `sse-stream-service`
-- `/api/v1/auth`, `/api/v1/feedback`, `/schema/command-api.yaml`, and `POST`/`PUT`/`DELETE` under `/api/v1/` → `domain-command-service`
-- `/schema/query-api.yaml` and remaining `GET`/public routes (`/`) → `domain-query-service`
+- `/api/v1/auth`, `/api/v1/feedback`, and `/schema/command-api.yaml` → `domain-command-service`
+- `/api/v1/resync`, `/version.json`, `/schema/query-api.yaml`, and fallback `/` → `domain-query-service`
+
+Note: Standard Kubernetes `Ingress` matches by host and path only (not HTTP method). Shared CQRS paths (`/api/v1/games`, `/api/v1/booms`, `/api/v1/users`) fall through to `domain-query-service` unless separate subdomains or Gateway API `HTTPRoute` are used.

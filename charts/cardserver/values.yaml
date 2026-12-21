@@ -289,95 +289,76 @@ service:
       http:
         port: 8083
 
-# -- Kubernetes Gateway API HTTPRoute configuration
-# Routes CQRS commands (POST/PUT/DELETE) to domain-command-service, SSE streams to sse-stream-service,
-# and queries/public endpoints to domain-query-service under a single hostname.
-route:
+# -- Standard Kubernetes Ingress configuration (networking.k8s.io/v1)
+# Routes unique paths to sse-stream-service, domain-command-service, and domain-query-service.
+# Note: standard Ingress routes by host/path only (not HTTP method); shared CQRS paths
+# (/api/v1/games, /api/v1/booms, /api/v1/users) fall through to domain-query-service unless
+# separate subdomains or Gateway API HTTPRoute are used.
+ingress:
   main:
     enabled: true
-    kind: HTTPRoute
-    hostnames:
-      - api.klaversjassen.nl
-    parentRefs:
-      - group: gateway.networking.k8s.io
-        kind: Gateway
-        name: external-gateway
-        namespace: default
-        sectionName: https
-    rules:
-      # Real-time SSE Stream
-      - name: sse-stream
-        matches:
-          - path:
-              type: PathPrefix
-              value: /api/v1/stream
-        backendRefs:
-          - identifier: sse-stream-service
-            port: http
-      # Explicit Command-only paths
-      - name: command-specific
-        matches:
-          - path:
-              type: PathPrefix
-              value: /api/v1/auth
-          - path:
-              type: PathPrefix
-              value: /api/v1/feedback
-        backendRefs:
-          - identifier: domain-command-service
-            port: http
-      # CQRS Mutations (POST, PUT, DELETE) -> domain-command-service
-      - name: cqrs-commands
-        matches:
-          - method: POST
-            path:
-              type: PathPrefix
-              value: /api/v1/
-          - method: PUT
-            path:
-              type: PathPrefix
-              value: /api/v1/
-          - method: DELETE
-            path:
-              type: PathPrefix
-              value: /api/v1/
-        backendRefs:
-          - identifier: domain-command-service
-            port: http
-      # Microservice OpenAPI Schema endpoints
-      - name: schema-command
-        matches:
-          - path:
-              type: Exact
-              value: /schema/command-api.yaml
-        backendRefs:
-          - identifier: domain-command-service
-            port: http
-      - name: schema-stream
-        matches:
-          - path:
-              type: Exact
-              value: /schema/stream-api.yaml
-        backendRefs:
-          - identifier: sse-stream-service
-            port: http
-      - name: schema-query
-        matches:
-          - path:
-              type: Exact
-              value: /schema/query-api.yaml
-        backendRefs:
-          - identifier: domain-query-service
-            port: http
-      # CQRS Queries and public endpoints (GET, HEAD, OPTIONS) -> domain-query-service
-      - name: cqrs-queries
-        matches:
-          - path:
-              type: PathPrefix
-              value: /
-        backendRefs:
-          - identifier: domain-query-service
-            port: http
+    className: nginx-external
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-production
+      external-dns.kubernetes.io/cloudflare-proxied: "false"
+      external-dns.kubernetes.io/target: jasmine.odee.net
+    hosts:
+      - host: api.klaversjassen.nl
+        paths:
+          # SSE streaming service (unique path)
+          - path: /api/v1/stream
+            pathType: Prefix
+            service:
+              identifier: sse-stream-service
+              port: http
+          # Command-only endpoints (unique paths)
+          - path: /api/v1/auth
+            pathType: Prefix
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /api/v1/feedback
+            pathType: Prefix
+            service:
+              identifier: domain-command-service
+              port: http
+          # Microservice OpenAPI Schema endpoints
+          - path: /schema/command-api.yaml
+            pathType: Exact
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /schema/stream-api.yaml
+            pathType: Exact
+            service:
+              identifier: sse-stream-service
+              port: http
+          - path: /schema/query-api.yaml
+            pathType: Exact
+            service:
+              identifier: domain-query-service
+              port: http
+          # Query-only endpoints (unique paths)
+          - path: /api/v1/resync
+            pathType: Prefix
+            service:
+              identifier: domain-query-service
+              port: http
+          - path: /version.json
+            pathType: Exact
+            service:
+              identifier: domain-query-service
+              port: http
+          # Default fallback -> domain-query-service
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: domain-query-service
+              port: http
+    tls:
+      - secretName: api.klaversjassen.nl
+        hosts:
+          - api.klaversjassen.nl
 
 # -- Prometheus ServiceMonitor configuration (BJW-S common v5 supported)
 serviceMonitor:
