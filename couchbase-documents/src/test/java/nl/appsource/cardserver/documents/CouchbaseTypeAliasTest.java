@@ -6,6 +6,7 @@ import nl.appsource.cardserver.documents.entity.Game;
 import nl.appsource.cardserver.documents.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.core.TypeInformation;
 import org.springframework.data.couchbase.core.convert.MappingCouchbaseConverter;
 import org.springframework.data.couchbase.core.mapping.CouchbaseDocument;
 import org.springframework.data.couchbase.core.mapping.CouchbaseMappingContext;
@@ -38,12 +39,14 @@ class CouchbaseTypeAliasTest {
     }
 
     private <T> void assertRoundTripAlias(final T entity, final Class<T> expectedType, final String expectedAlias) {
+        assertEquals(expectedAlias, converter.getTypeAlias(TypeInformation.of(expectedType)).getValue());
+
         final CouchbaseDocument document = new CouchbaseDocument("doc-1");
         converter.write(entity, document);
 
         assertEquals(expectedAlias, document.get("_class"));
 
-        final Object readBack = converter.read(Object.class, document);
+        final T readBack = converter.read(expectedType, document);
         assertInstanceOf(expectedType, readBack);
     }
 }
