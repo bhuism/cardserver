@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.query.controller;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.InvitesDto;
@@ -22,6 +23,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
+@Slf4j
 @RestController
 public class ResyncController implements ResyncApi {
 
@@ -53,6 +55,7 @@ public class ResyncController implements ResyncApi {
 
     @Override
     public Mono<ResyncSnapshotDto> getResyncSnapshot(final Integer limit, final Jwt jwt) {
+        log.debug("Getting resync snapshot with limit {}", limit);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
 

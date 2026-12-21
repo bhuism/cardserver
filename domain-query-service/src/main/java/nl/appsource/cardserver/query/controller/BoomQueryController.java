@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.query.controller;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.documents.mapper.BoomDocumentMapper;
 import nl.appsource.cardserver.documents.repository.BoomRepository;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @RestController
 public class BoomQueryController implements BoomQueryApi {
 
@@ -29,6 +31,7 @@ public class BoomQueryController implements BoomQueryApi {
 
     @Override
     public Flux<BoomDto> getBooms(final Integer limit, final Jwt jwt) {
+        log.debug("Getting booms with limit {}", limit);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
         return boomRepository.findBoomsByUserId(playerId, safeLimit)
@@ -37,6 +40,7 @@ public class BoomQueryController implements BoomQueryApi {
 
     @Override
     public Mono<BoomDto> getBoom(final String boomId, final Jwt jwt) {
+        log.debug("Getting boom {}", boomId);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return boomRepository.findById(boomId)
             .switchIfEmpty(Mono.error(new NotFoundException("Boom not found: " + boomId)))

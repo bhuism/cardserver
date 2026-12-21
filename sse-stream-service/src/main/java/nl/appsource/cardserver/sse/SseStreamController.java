@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.sse;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
+@Slf4j
 @RestController
 public class SseStreamController implements SseStreamApi {
 
@@ -44,6 +46,7 @@ public class SseStreamController implements SseStreamApi {
         final String lastEventId,
         final Jwt jwt
     ) {
+        log.debug("Starting event stream after event {}", lastEventId);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final Optional<Duration> remainingOpt = computeRemainingDuration(jwt);
         if (remainingOpt.isPresent() && (remainingOpt.get().isZero() || remainingOpt.get().isNegative())) {

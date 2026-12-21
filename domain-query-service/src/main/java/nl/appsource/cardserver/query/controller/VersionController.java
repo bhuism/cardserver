@@ -1,8 +1,7 @@
 package nl.appsource.cardserver.query.controller;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.query.api.VersionApi;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,10 +23,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 
+@Slf4j
 @RestController
 public class VersionController implements VersionApi {
 
-    private static final Logger LOG = LoggerFactory.getLogger(VersionController.class);
     private static final int SHORT_HASH_LENGTH = 7;
 
     private final Map<String, String> staticMetadata;
@@ -102,6 +101,7 @@ public class VersionController implements VersionApi {
 
     @Override
     public Mono<Map<String, String>> version() {
+        log.debug("Getting version information");
         return Mono.fromSupplier(this::buildVersionMetrics);
     }
 
@@ -133,7 +133,7 @@ public class VersionController implements VersionApi {
         try {
             return PropertiesLoaderUtils.loadProperties(resource);
         } catch (IOException ex) {
-            LOG.warn("Failed to read git.properties from classpath", ex);
+            log.warn("Failed to read git.properties from classpath", ex);
             return null;
         }
     }

@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.query.controller;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.documents.mapper.GameDocumentMapper;
 import nl.appsource.cardserver.documents.repository.GameRepository;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @RestController
 public class GameQueryController implements GameQueryApi {
 
@@ -33,6 +35,7 @@ public class GameQueryController implements GameQueryApi {
 
     @Override
     public Flux<GameDto> getGames(final Integer limit, final Jwt jwt) {
+        log.debug("Getting games with limit {}", limit);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
         return gameRepository.findGamesByUserId(playerId, safeLimit)
@@ -42,6 +45,7 @@ public class GameQueryController implements GameQueryApi {
 
     @Override
     public Mono<GameDto> getGame(final String gameId, final Jwt jwt) {
+        log.debug("Getting game {}", gameId);
         final String playerId = claimExtractor.extractPlayerId(jwt);
         return gameRepository.findById(gameId)
             .switchIfEmpty(Mono.error(new NotFoundException("Game not found: " + gameId)))
