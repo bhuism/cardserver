@@ -52,6 +52,11 @@ class RootControllerTest {
                 assertThat(body).contains("/schema/query-api.yaml");
                 assertThat(body).contains("/schema/command-api.yaml");
                 assertThat(body).contains("/schema/stream-api.yaml");
+                assertThat(body).contains("id=\"yaml-viewer-dialog\"");
+                assertThat(body).contains("viewSpec('/schema/query-api.yaml'");
+                assertThat(body).contains("viewSpec('/schema/command-api.yaml'");
+                assertThat(body).contains("viewSpec('/schema/stream-api.yaml'");
+                assertThat(body).doesNotContain("target=\"_blank\">View</a>");
                 assertThat(body).contains("Generate React Clients");
                 assertThat(body).contains("npx @openapitools/openapi-generator-cli");
                 assertThat(body).contains("openapi-typescript");

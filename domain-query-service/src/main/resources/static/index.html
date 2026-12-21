@@ -482,6 +482,110 @@
       line-height: 1.5;
     }
 
+    /* YAML Viewer Modal */
+    .yaml-dialog {
+      margin: auto;
+      padding: 0;
+      width: min(960px, calc(100vw - 2rem));
+      max-height: calc(100dvh - 3rem);
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+
+    .yaml-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .yaml-dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    .yaml-dialog::backdrop {
+      background-color: rgba(4, 7, 15, 0.78);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .yaml-dialog-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border-color);
+      background-color: rgba(255, 255, 255, 0.02);
+      flex-wrap: wrap;
+    }
+
+    .yaml-dialog-heading {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+
+    .yaml-dialog-heading h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    .yaml-dialog-path {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 0.15rem 0.5rem;
+      border-radius: var(--radius-sm);
+    }
+
+    .yaml-dialog-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .yaml-dialog-actions form {
+      display: inline-flex;
+    }
+
+    .yaml-dialog-body {
+      flex: 1;
+      overflow: auto;
+      background-color: var(--bg-code);
+      overscroll-behavior: contain;
+    }
+
+    .yaml-dialog-body pre {
+      margin: 0;
+      padding: 1.25rem;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+      white-space: pre;
+      tab-size: 2;
+    }
+
+    .yaml-dialog-status {
+      padding: 2rem 1.25rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    .yaml-dialog-status.error {
+      color: #f87171;
+    }
+
     footer {
       border-top: 1px solid var(--border-color);
       background-color: var(--bg-surface);
@@ -563,7 +667,7 @@
             </div>
             <div class="spec-actions">
               <a href="/schema/query-api.yaml" class="btn btn-primary" download>Download YAML</a>
-              <a href="/schema/query-api.yaml" class="btn btn-secondary" target="_blank">View</a>
+              <button type="button" class="btn btn-secondary" onclick="viewSpec('/schema/query-api.yaml', 'Domain Query API')">View</button>
             </div>
           </div>
         </div>
@@ -585,7 +689,7 @@
             </div>
             <div class="spec-actions">
               <a href="/schema/command-api.yaml" class="btn btn-primary" download>Download YAML</a>
-              <a href="/schema/command-api.yaml" class="btn btn-secondary" target="_blank">View</a>
+              <button type="button" class="btn btn-secondary" onclick="viewSpec('/schema/command-api.yaml', 'Domain Command API')">View</button>
             </div>
           </div>
         </div>
@@ -607,7 +711,7 @@
             </div>
             <div class="spec-actions">
               <a href="/schema/stream-api.yaml" class="btn btn-primary" download>Download YAML</a>
-              <a href="/schema/stream-api.yaml" class="btn btn-secondary" target="_blank">View</a>
+              <button type="button" class="btn btn-secondary" onclick="viewSpec('/schema/stream-api.yaml', 'SSE Stream API')">View</button>
             </div>
           </div>
         </div>
@@ -801,6 +905,26 @@ export function createCardserverClient(keycloakToken: string) {
     <div>&copy; 2026 Klaverjas Cardserver &bull; Spring Boot 4 WebFlux &bull; Java 25</div>
   </footer>
 
+  <dialog id="yaml-viewer-dialog" class="yaml-dialog" closedby="any" aria-labelledby="yaml-dialog-title">
+    <div class="yaml-dialog-header">
+      <div class="yaml-dialog-heading">
+        <h1 id="yaml-dialog-title">OpenAPI Specification</h1>
+        <code id="yaml-dialog-path" class="yaml-dialog-path"></code>
+      </div>
+      <div class="yaml-dialog-actions">
+        <button type="button" id="yaml-dialog-copy" class="copy-btn" onclick="copySpecYaml(this)">Copy YAML</button>
+        <a id="yaml-dialog-download" href="#" class="copy-btn" download>Download</a>
+        <form method="dialog">
+          <button type="submit" class="copy-btn" value="close" autofocus>Close</button>
+        </form>
+      </div>
+    </div>
+    <div class="yaml-dialog-body">
+      <div id="yaml-dialog-status" class="yaml-dialog-status" hidden></div>
+      <pre id="yaml-dialog-pre"><code id="yaml-dialog-content"></code></pre>
+    </div>
+  </dialog>
+
   <script>
     function switchTab(evt, tabId) {
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
@@ -820,6 +944,94 @@ export function createCardserverClient(keycloakToken: string) {
         btn.classList.add('copied');
         setTimeout(() => {
           btn.innerText = originalText;
+          btn.classList.remove('copied');
+        }, 2000);
+      });
+    }
+
+    const yamlDialog = document.getElementById('yaml-viewer-dialog');
+    const yamlDialogTitle = document.getElementById('yaml-dialog-title');
+    const yamlDialogPath = document.getElementById('yaml-dialog-path');
+    const yamlDialogDownload = document.getElementById('yaml-dialog-download');
+    const yamlDialogCopy = document.getElementById('yaml-dialog-copy');
+    const yamlDialogStatus = document.getElementById('yaml-dialog-status');
+    const yamlDialogPre = document.getElementById('yaml-dialog-pre');
+    const yamlDialogContent = document.getElementById('yaml-dialog-content');
+    let yamlFetchController = null;
+
+    yamlDialog.addEventListener('close', () => {
+      yamlDialog.returnValue = '';
+      if (yamlFetchController) {
+        yamlFetchController.abort();
+        yamlFetchController = null;
+      }
+    });
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const isOutsideDialog = (e, dialog) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      yamlDialog.addEventListener('pointerdown', (e) => {
+        pressedOutside = isOutsideDialog(e, yamlDialog);
+      });
+      yamlDialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutsideDialog(e, yamlDialog)) {
+          yamlDialog.close();
+        }
+      });
+    }
+
+    async function viewSpec(url, title) {
+      if (yamlFetchController) {
+        yamlFetchController.abort();
+      }
+      yamlFetchController = new AbortController();
+
+      yamlDialogTitle.textContent = title;
+      yamlDialogPath.textContent = url.replace(/^\//, '');
+      yamlDialogDownload.href = url;
+      yamlDialogCopy.disabled = true;
+      yamlDialogCopy.textContent = 'Copy YAML';
+      yamlDialogCopy.classList.remove('copied');
+      yamlDialogContent.textContent = '';
+      yamlDialogPre.hidden = true;
+      yamlDialogStatus.textContent = 'Loading OpenAPI specification...';
+      yamlDialogStatus.className = 'yaml-dialog-status';
+      yamlDialogStatus.hidden = false;
+
+      if (!yamlDialog.open) {
+        yamlDialog.showModal();
+      }
+
+      try {
+        const response = await fetch(url, { signal: yamlFetchController.signal });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} ${response.statusText}`);
+        }
+        const yamlText = await response.text();
+        yamlDialogStatus.hidden = true;
+        yamlDialogContent.textContent = yamlText;
+        yamlDialogPre.hidden = false;
+        yamlDialogCopy.disabled = false;
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        yamlDialogStatus.textContent = `Failed to load ${url}: ${err.message}`;
+        yamlDialogStatus.className = 'yaml-dialog-status error';
+        yamlDialogStatus.hidden = false;
+      }
+    }
+
+    function copySpecYaml(btn) {
+      const text = yamlDialogContent.textContent;
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => {
+        const originalText = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = originalText;
           btn.classList.remove('copied');
         }, 2000);
       });
