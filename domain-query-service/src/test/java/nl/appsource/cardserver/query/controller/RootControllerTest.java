@@ -91,7 +91,7 @@ class RootControllerTest {
             .jsonPath("$.javaVersion").isNotEmpty()
             .jsonPath("$.springBootVersion").isNotEmpty()
             .jsonPath("$.startedAt").isNotEmpty()
-            .jsonPath("$.uptimeSeconds").value(value -> assertThat(Long.parseLong(value.toString())).isGreaterThanOrEqualTo(0L))
+            .jsonPath("$.uptimeSeconds").doesNotExist()
             .jsonPath("$.timestamp").isNotEmpty()
             .jsonPath("$.availableProcessors").value(value -> assertThat(Integer.parseInt(value.toString())).isPositive())
             .jsonPath("$.activeThreads").value(value -> assertThat(Integer.parseInt(value.toString())).isPositive())

@@ -115,7 +115,6 @@ public class VersionController implements VersionApi {
         final long usedMemory = totalMemory - runtime.freeMemory();
 
         result.put("startedAt", Instant.ofEpochMilli(runtimeMxBean.getStartTime()).toString());
-        result.put("uptimeSeconds", String.valueOf(runtimeMxBean.getUptime() / 1000L));
         result.put("timestamp", Instant.now().toString());
         result.put("availableProcessors", String.valueOf(runtime.availableProcessors()));
         result.put("activeThreads", String.valueOf(threadMxBean.getThreadCount()));

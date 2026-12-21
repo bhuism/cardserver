@@ -49,14 +49,14 @@ class VersionControllerTest {
                         "javaVersion",
                         "springBootVersion",
                         "startedAt",
-                        "uptimeSeconds",
                         "timestamp",
                         "availableProcessors",
                         "activeThreads",
                         "memoryUsedBytes",
                         "memoryTotalBytes",
                         "memoryMaxBytes"
-                    );
+                    )
+                    .doesNotContainKey("uptimeSeconds");
             })
             .verifyComplete();
     }
@@ -111,14 +111,14 @@ class VersionControllerTest {
                         "javaVersion",
                         "springBootVersion",
                         "startedAt",
-                        "uptimeSeconds",
                         "timestamp",
                         "availableProcessors",
                         "activeThreads",
                         "memoryUsedBytes",
                         "memoryTotalBytes",
                         "memoryMaxBytes"
-                    );
+                    )
+                    .doesNotContainKey("uptimeSeconds");
             })
             .verifyComplete();
     }
