@@ -30,9 +30,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -209,21 +206,16 @@ class QueryControllersTest {
     }
 
     @Test
-    void getQueryOpenApiSpecReturnsYamlWithoutAuthentication() throws IOException {
-        final String expectedSpec;
-        try (InputStream is = getClass().getResourceAsStream("/static/schema/query-api.yaml")) {
-            assertThat(is).isNotNull();
-            expectedSpec = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
-
+    void getQueryOpenApiSpecReturnsYamlWithoutAuthentication() {
         webTestClient.get()
             .uri("/schema/query-api.yaml")
             .exchange()
             .expectStatus().isOk()
+            .expectHeader().contentType(MediaType.parseMediaType("application/yaml"))
             .expectBody(String.class)
             .value(body -> {
-                assertThat(body).contains("openapi: 3.0.3");
-                assertThat(body).isEqualTo(expectedSpec);
+                assertThat(body).contains("operationId: getGames");
+                assertThat(body).doesNotContain("operationId: createGame");
             });
     }
 }

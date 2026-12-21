@@ -9,6 +9,7 @@ import org.springframework.boot.http.codec.CodecCustomizer;
 import org.springframework.boot.info.GitProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PropertiesLoaderUtils;
 import org.springframework.http.codec.json.JacksonJsonDecoder;
@@ -24,6 +25,7 @@ import java.util.Properties;
 
 @Configuration
 @EnableConfigurationProperties(CardserverWebFluxProperties.class)
+@Import(OpenApiSchemaController.class)
 public class WebFluxCommonConfig {
 
     private static final Logger LOG = LoggerFactory.getLogger(WebFluxCommonConfig.class);

@@ -31,9 +31,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -142,21 +139,16 @@ class CommandControllersTest {
     }
 
     @Test
-    void getCommandOpenApiSpecReturnsYamlWithoutAuthentication() throws IOException {
-        final String expectedSpec;
-        try (InputStream is = getClass().getResourceAsStream("/static/schema/command-api.yaml")) {
-            assertThat(is).isNotNull();
-            expectedSpec = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
-
+    void getCommandOpenApiSpecReturnsYamlWithoutAuthentication() {
         webTestClient.get()
             .uri("/schema/command-api.yaml")
             .exchange()
             .expectStatus().isOk()
+            .expectHeader().contentType(MediaType.parseMediaType("application/yaml"))
             .expectBody(String.class)
             .value(body -> {
-                assertThat(body).contains("openapi: 3.0.3");
-                assertThat(body).isEqualTo(expectedSpec);
+                assertThat(body).contains("operationId: createGame");
+                assertThat(body).doesNotContain("operationId: getGames");
             });
     }
 }

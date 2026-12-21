@@ -8,14 +8,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,21 +53,16 @@ class StreamOpenApiEndpointTest {
     private ReactiveJwtDecoder reactiveJwtDecoder;
 
     @Test
-    void getStreamOpenApiSpecReturnsYamlWithoutAuthentication() throws IOException {
-        final String expectedSpec;
-        try (InputStream is = getClass().getResourceAsStream("/static/schema/stream-api.yaml")) {
-            assertThat(is).isNotNull();
-            expectedSpec = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
-
+    void getStreamOpenApiSpecReturnsYamlWithoutAuthentication() {
         webTestClient.get()
             .uri("/schema/stream-api.yaml")
             .exchange()
             .expectStatus().isOk()
+            .expectHeader().contentType(MediaType.parseMediaType("application/yaml"))
             .expectBody(String.class)
             .value(body -> {
-                assertThat(body).contains("openapi: 3.0.3");
-                assertThat(body).isEqualTo(expectedSpec);
+                assertThat(body).contains("operationId: streamEvents");
+                assertThat(body).doesNotContain("operationId: createGame");
             });
     }
 }
