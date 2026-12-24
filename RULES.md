@@ -96,7 +96,7 @@ sessionId: session-261218-112831-1oog
 1. Tails `cardserver:domain-events` via reactive `XREAD`.
 2. Supports reconnection and replay via `Last-Event-ID` and/or `X-SSE-Session-Id` (resuming from the Redis-stored session cursor when `Last-Event-ID` is omitted).
 3. Emits an `EventEnvelope` with `operation = RESYNC` when the requested `Last-Event-ID` has been evicted from the trimmed Redis Stream.
-4. Applies bounded backpressure (`onBackpressureBuffer` with `DROP_OLDEST`), emits keep-alive heartbeat comments every 20 seconds (refreshing Redis session TTL), and cleanly terminates the stream before the JWT `exp` timestamp (minus configured buffer).
+4. Applies bounded backpressure (`onBackpressureBuffer` with `DROP_OLDEST`), emits keep-alive heartbeat comments every 5 seconds (refreshing Redis session TTL), and cleanly terminates the stream before the JWT `exp` timestamp (minus configured buffer).
 5. Enforces strict per-player filtering and sanitization on every outgoing event.
 
 ---

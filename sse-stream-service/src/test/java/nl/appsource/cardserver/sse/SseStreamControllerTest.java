@@ -55,12 +55,12 @@ class SseStreamControllerTest {
     }
 
     @Test
-    void emits20sHeartbeatsAndClosesCleanlyBeforeJwtExpiry() {
+    void emits5sHeartbeatsAndClosesCleanlyBeforeJwtExpiry() {
         final Instant now = Instant.parse("2026-01-01T12:00:00Z");
         final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
 
         final SseStreamProperties properties = new SseStreamProperties();
-        properties.setHeartbeatInterval(Duration.ofSeconds(20));
+        assertEquals(Duration.ofSeconds(5), properties.getHeartbeatInterval());
         properties.setJwtExpiryBuffer(Duration.ofSeconds(10));
 
         final EventEnvelope<Void> resyncEvent = EventEnvelope.resync("100-0", "evicted-last-event-id");
@@ -82,7 +82,7 @@ class SseStreamControllerTest {
             .header("alg", "RS256")
             .subject("p0")
             .issuedAt(now)
-            .expiresAt(now.plusSeconds(55))
+            .expiresAt(now.plusSeconds(22))
             .build();
 
         final MockServerHttpResponse response = new MockServerHttpResponse();
@@ -93,11 +93,11 @@ class SseStreamControllerTest {
                 assertEquals(OperationType.RESYNC, sse.data().operation());
             })
             .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
-            .thenAwait(Duration.ofSeconds(20))
-            .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
-            .thenAwait(Duration.ofSeconds(20))
+            .thenAwait(Duration.ofSeconds(5))
             .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
             .thenAwait(Duration.ofSeconds(5))
+            .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
+            .thenAwait(Duration.ofSeconds(2))
             .verifyComplete();
 
         assertEquals("session-p0", response.getHeaders().getFirst(SseStreamController.SSE_SESSION_ID_HEADER));

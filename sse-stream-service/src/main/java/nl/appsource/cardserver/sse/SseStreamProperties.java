@@ -10,7 +10,7 @@ public class SseStreamProperties {
 
     private String streamKey = RedisStreams.DOMAIN_EVENTS;
     private Duration pollInterval = Duration.ofMillis(250);
-    private Duration heartbeatInterval = Duration.ofSeconds(20);
+    private Duration heartbeatInterval = Duration.ofSeconds(5);
     private Duration jwtExpiryBuffer = Duration.ofSeconds(10);
     private int backpressureBufferSize = 256;
     private long batchSize = 100L;

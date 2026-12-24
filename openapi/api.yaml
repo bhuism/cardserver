@@ -608,7 +608,7 @@ paths:
         Persists SSE sessions in Redis and supports `Last-Event-ID` replay as well as session
         resumption via `X-SSE-Session-Id`; emits an envelope with `operation = RESYNC` if the
         requested ID was evicted from the Redis Stream. Emits keep-alive heartbeat comments
-        every 20 seconds and closes cleanly before JWT `exp`. Served by `sse-stream-service`.
+        every 5 seconds and closes cleanly before JWT `exp`. Served by `sse-stream-service`.
       parameters:
         - name: Last-Event-ID
           in: header

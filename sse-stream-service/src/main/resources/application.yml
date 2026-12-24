@@ -21,7 +21,7 @@ cardserver:
   sse:
     stream-key: cardserver:domain-events
     poll-interval: 250ms
-    heartbeat-interval: 20s
+    heartbeat-interval: 5s
     jwt-expiry-buffer: 10s
     backpressure-buffer-size: 256
     batch-size: 100
