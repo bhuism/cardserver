@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.sse;
 
+import nl.appsource.cardserver.contracts.model.SseSessionDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import nl.appsource.cardserver.events.EntityType;
 import nl.appsource.cardserver.events.EventEnvelope;
@@ -40,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -87,12 +89,12 @@ class SseStreamControllerTest {
 
         final MockServerHttpResponse response = new MockServerHttpResponse();
         StepVerifier.withVirtualTime(() -> controller.streamEvents("1-0", null, jwt, response))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .assertNext((final ServerSentEvent<EventEnvelope<?>> sse) -> {
                 assertEquals("resync", sse.event());
                 assertEquals("100-0", sse.id());
                 assertEquals(OperationType.RESYNC, sse.data().operation());
             })
-            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .thenAwait(Duration.ofSeconds(5))
             .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .thenAwait(Duration.ofSeconds(5))
@@ -103,6 +105,40 @@ class SseStreamControllerTest {
         assertEquals("session-p0", response.getHeaders().getFirst(SseStreamController.SSE_SESSION_ID_HEADER));
         verify(sessionStore).recordEvent("session-p0", "100-0");
         verify(sessionStore, times(2)).touch("session-p0");
+        verify(sessionStore).disconnect("session-p0", "p0");
+    }
+
+    @Test
+    void sendsHeartbeatDirectlyUponNewConnection() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseSessionStore sessionStore = passthroughSessionStore(fixedClock);
+        final SseStreamController controller = new SseStreamController(
+            lastId -> Flux.never(),
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("token")
+            .header("alg", "RS256")
+            .subject("p0")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(120))
+            .build();
+
+        final MockServerHttpResponse response = new MockServerHttpResponse();
+        StepVerifier.create(controller.streamEvents(null, null, jwt, response).take(1))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .verifyComplete();
+
+        assertEquals("session-p0", response.getHeaders().getFirst(SseStreamController.SSE_SESSION_ID_HEADER));
+        verify(sessionStore, never()).touch("session-p0");
         verify(sessionStore).disconnect("session-p0", "p0");
     }
 
@@ -147,7 +183,8 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents("150-0", null, jwt, new MockServerHttpResponse()).take(1))
+        StepVerifier.create(controller.streamEvents("150-0", null, jwt, new MockServerHttpResponse()).take(2))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .assertNext(sse -> {
                 assertEquals("game", sse.event());
                 assertEquals("200-0", sse.id());
@@ -208,7 +245,8 @@ class SseStreamControllerTest {
             .build();
 
         final MockServerHttpResponse response = new MockServerHttpResponse();
-        StepVerifier.create(controller.streamEvents(null, "persisted-session-1", jwt, response).take(1))
+        StepVerifier.create(controller.streamEvents(null, "persisted-session-1", jwt, response).take(2))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .assertNext(sse -> assertEquals("200-0", sse.id()))
             .verifyComplete();
 
@@ -250,7 +288,8 @@ class SseStreamControllerTest {
             .build();
 
         final MockServerHttpResponse response = new MockServerHttpResponse();
-        StepVerifier.create(controller.streamEvents("150-0", null, jwt, response).take(1))
+        StepVerifier.create(controller.streamEvents("150-0", null, jwt, response).take(2))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .assertNext(sse -> assertEquals("200-0", sse.id()))
             .verifyComplete();
 
@@ -298,7 +337,8 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(1))
+        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(2))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .assertNext(sse -> {
                 assertEquals("message", sse.event());
                 assertEquals("300-0", sse.id());
@@ -386,5 +426,40 @@ class SseStreamControllerTest {
         );
         StepVerifier.create(filter.filter(otherExchange, ex -> Mono.empty())).verifyComplete();
         assertNull(otherExchange.getResponse().getHeaders().getFirst(SseResponseHeadersWebFilter.X_ACCEL_BUFFERING_HEADER));
+    }
+
+    @Test
+    void getSseSessionsSortsActiveFirstThenByLastActivityDescending() {
+        final Instant base = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(base, ZoneOffset.UTC);
+        final SseSessionStore store = mock(SseSessionStore.class);
+        when(store.findAll()).thenReturn(Flux.just(
+            new SseSession("s-disc", "p1", "sub1", "pod-1", "1-0", base, base.plusSeconds(30), null, SseSessionStatus.DISCONNECTED),
+            new SseSession("s-older", "p2", "sub2", "pod-1", "2-0", base, base.plusSeconds(10), null, SseSessionStatus.ACTIVE),
+            new SseSession("s-newer", "p3", "sub3", "pod-2", "3-0", base, base.plusSeconds(20), null, SseSessionStatus.ACTIVE)
+        ));
+
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseStreamController controller = new SseStreamController(
+            lastId -> Flux.empty(),
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            store,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        StepVerifier.create(controller.getSseSessions())
+            .assertNext((final SseSessionDto dto) -> {
+                assertEquals("s-newer", dto.sessionId());
+                assertEquals(nl.appsource.cardserver.contracts.model.SseSessionStatus.ACTIVE, dto.status());
+            })
+            .assertNext((final SseSessionDto dto) -> assertEquals("s-older", dto.sessionId()))
+            .assertNext((final SseSessionDto dto) -> {
+                assertEquals("s-disc", dto.sessionId());
+                assertEquals(nl.appsource.cardserver.contracts.model.SseSessionStatus.DISCONNECTED, dto.status());
+            })
+            .verifyComplete();
     }
 }

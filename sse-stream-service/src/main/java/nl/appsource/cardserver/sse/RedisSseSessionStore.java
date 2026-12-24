@@ -3,6 +3,7 @@ package nl.appsource.cardserver.sse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -88,6 +89,25 @@ public class RedisSseSessionStore implements SseSessionStore {
             .onErrorResume(ex -> {
                 log.warn("Failed to load SSE session {} from Redis", normalizedId, ex);
                 return Mono.empty();
+            });
+    }
+
+    @Override
+    public Flux<SseSession> findAll() {
+        final ScanOptions scanOptions = ScanOptions.scanOptions()
+            .match(properties.getSessionKeyPrefix() + "*")
+            .build();
+        return redisTemplate.scan(scanOptions)
+            .flatMap(key -> redisTemplate.opsForValue()
+                .get(key)
+                .flatMap(this::deserialize)
+                .onErrorResume(ex -> {
+                    log.warn("Failed to load SSE session at key {} from Redis", key, ex);
+                    return Mono.empty();
+                }))
+            .onErrorResume(ex -> {
+                log.warn("Failed to scan SSE sessions from Redis", ex);
+                return Flux.empty();
             });
     }
 

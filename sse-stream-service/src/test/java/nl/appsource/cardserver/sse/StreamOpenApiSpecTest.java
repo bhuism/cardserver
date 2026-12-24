@@ -20,8 +20,9 @@ class StreamOpenApiSpecTest {
         final Map<String, Map<String, Map<String, Object>>> paths =
             (Map<String, Map<String, Map<String, Object>>>) spec.get("paths");
 
-        assertThat(paths.keySet()).containsExactly("/api/v1/stream/events");
+        assertThat(paths.keySet()).containsExactlyInAnyOrder("/api/v1/stream/events", "/api/v1/stream/sessions");
         assertThat(paths.get("/api/v1/stream/events").get("get").get("operationId")).isEqualTo("streamEvents");
+        assertThat(paths.get("/api/v1/stream/sessions").get("get").get("operationId")).isEqualTo("getSseSessions");
 
     }
 }

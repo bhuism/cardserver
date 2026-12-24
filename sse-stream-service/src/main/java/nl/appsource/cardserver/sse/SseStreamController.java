@@ -1,6 +1,7 @@
 package nl.appsource.cardserver.sse;
 
 import lombok.extern.slf4j.Slf4j;
+import nl.appsource.cardserver.contracts.model.SseSessionDto;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
@@ -16,6 +17,7 @@ import reactor.core.publisher.Mono;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -98,13 +100,12 @@ public class SseStreamController implements SseStreamApi {
                     .map(this::toSse);
 
                 final ServerSentEvent<EventEnvelope<?>> heartbeatSse = toSse(EventEnvelope.heartbeat());
-                final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(Duration.ZERO, properties.getHeartbeatInterval())
+                final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(properties.getHeartbeatInterval())
                     .onBackpressureDrop()
-                    .concatMap(tick -> tick == 0L
-                        ? Mono.just(heartbeatSse)
-                        : sessionStore.touch(session.sessionId()).thenReturn(heartbeatSse));
+                    .concatMap(tick -> sessionStore.touch(session.sessionId()).thenReturn(heartbeatSse));
 
-                final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats);
+                final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats)
+                    .startWith(heartbeatSse);
                 final Flux<ServerSentEvent<EventEnvelope<?>>> bounded = remainingOpt
                     .map(duration -> merged.takeUntilOther(Mono.delay(duration)))
                     .orElse(merged);
@@ -140,5 +141,31 @@ public class SseStreamController implements SseStreamApi {
             .event(eventName)
             .data(envelope)
             .build();
+    }
+
+    @Override
+    public Flux<SseSessionDto> getSseSessions() {
+        return sessionStore.findAll()
+            .sort(Comparator
+                .comparing((final SseSession session) -> session.status() == SseSessionStatus.ACTIVE ? 0 : 1)
+                .thenComparing(SseSession::lastActivityAt, Comparator.nullsLast(Comparator.reverseOrder())))
+            .map(SseStreamController::toDto);
+    }
+
+    private static SseSessionDto toDto(final SseSession session) {
+        final nl.appsource.cardserver.contracts.model.SseSessionStatus dtoStatus = session.status() == null
+            ? null
+            : nl.appsource.cardserver.contracts.model.SseSessionStatus.valueOf(session.status().name());
+        return new SseSessionDto(
+            session.sessionId(),
+            session.playerId(),
+            session.subject(),
+            session.nodeId(),
+            session.lastEventId(),
+            session.connectedAt(),
+            session.lastActivityAt(),
+            session.expiresAt(),
+            dtoStatus
+        );
     }
 }

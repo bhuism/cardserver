@@ -17,6 +17,8 @@ public interface SseSessionStore {
 
     Mono<SseSession> findById(String sessionId);
 
+    Flux<SseSession> findAll();
+
     Flux<SseSession> findActiveByPlayerId(String playerId);
 
     Mono<Void> recordEvent(String sessionId, String eventId);

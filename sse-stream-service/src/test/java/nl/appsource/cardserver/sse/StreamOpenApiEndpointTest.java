@@ -13,10 +13,14 @@ import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Flux;
 
 import java.time.Clock;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
 
 @WebFluxTest(controllers = SseStreamController.class)
@@ -65,8 +69,50 @@ class StreamOpenApiEndpointTest {
             .expectBody(String.class)
             .value(body -> {
                 assertThat(body).contains("operationId: streamEvents");
+                assertThat(body).contains("operationId: getSseSessions");
                 assertThat(body).contains("X-SSE-Session-Id");
                 assertThat(body).doesNotContain("operationId: createGame");
             });
+    }
+
+    @Test
+    void getSseSessionsRequiresAuthentication() {
+        webTestClient.get()
+            .uri("/api/v1/stream/sessions")
+            .exchange()
+            .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void getSseSessionsReturnsRedisSessionsForAuthenticatedUser() {
+        final Instant connected = Instant.parse("2026-01-01T12:00:00Z");
+        final Instant activity = Instant.parse("2026-01-01T12:01:00Z");
+        final Instant expires = Instant.parse("2026-01-01T13:00:00Z");
+        when(sseSessionStore.findAll()).thenReturn(Flux.just(
+            new SseSession(
+                "sess-1",
+                "player-1",
+                "sub-1",
+                "pod-1",
+                "100-0",
+                connected,
+                activity,
+                expires,
+                SseSessionStatus.ACTIVE
+            )
+        ));
+
+        webTestClient.mutateWith(mockJwt())
+            .get()
+            .uri("/api/v1/stream/sessions")
+            .exchange()
+            .expectStatus().isOk()
+            .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+            .expectBody()
+            .jsonPath("$[0].sessionId").isEqualTo("sess-1")
+            .jsonPath("$[0].playerId").isEqualTo("player-1")
+            .jsonPath("$[0].nodeId").isEqualTo("pod-1")
+            .jsonPath("$[0].lastEventId").isEqualTo("100-0")
+            .jsonPath("$[0].status").isEqualTo("ACTIVE");
     }
 }

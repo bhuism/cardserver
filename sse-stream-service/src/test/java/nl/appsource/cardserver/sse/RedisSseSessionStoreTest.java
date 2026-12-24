@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveSetOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.data.redis.core.ScanOptions;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -108,6 +109,12 @@ class RedisSseSessionStoreTest {
         when(setOps.members(anyString())).thenAnswer(inv -> {
             final Set<String> target = sets.getOrDefault(inv.getArgument(0), Set.of());
             return Flux.fromIterable(Set.copyOf(target));
+        });
+        when(redisTemplate.scan(any(ScanOptions.class))).thenAnswer(inv -> {
+            final String prefix = properties.getSessionKeyPrefix();
+            return Flux.fromIterable(values.keySet().stream()
+                .filter(k -> k.startsWith(prefix))
+                .toList());
         });
 
         properties = new SseStreamProperties();
@@ -281,5 +288,31 @@ class RedisSseSessionStoreTest {
         StepVerifier.create(store.recordEvent("sess-1", "100-0")).verifyComplete();
         StepVerifier.create(store.touch("sess-1")).verifyComplete();
         StepVerifier.create(store.disconnect("sess-1", "player-1")).verifyComplete();
+    }
+
+    @Test
+    void findAllScansAndDeserializesAllStoredSessions() {
+        final SseSession active = store.openOrResume(null, "player-1", "sub-1", "100-0", null).block();
+        final SseSession disconnected = store.openOrResume(null, "player-2", "sub-2", "200-0", null).block();
+        assertNotNull(active);
+        assertNotNull(disconnected);
+        StepVerifier.create(store.disconnect(disconnected.sessionId(), "player-2")).verifyComplete();
+
+        values.put(RedisStreams.SSE_SESSION_KEY_PREFIX + "corrupt", "{invalid-json");
+
+        final var sessions = store.findAll().collectList().block();
+        assertNotNull(sessions);
+        assertEquals(2, sessions.size());
+        assertTrue(sessions.stream().anyMatch(s -> s.sessionId().equals(active.sessionId())
+            && s.status() == SseSessionStatus.ACTIVE));
+        assertTrue(sessions.stream().anyMatch(s -> s.sessionId().equals(disconnected.sessionId())
+            && s.status() == SseSessionStatus.DISCONNECTED));
+    }
+
+    @Test
+    void findAllToleratesRedisScanErrors() {
+        when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(Flux.error(new RuntimeException("redis down")));
+
+        StepVerifier.create(store.findAll()).verifyComplete();
     }
 }

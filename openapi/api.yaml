@@ -607,9 +607,10 @@ paths:
         Streams filtered and sanitized `EventEnvelope` JSON payloads as `text/event-stream`.
         Persists SSE sessions in Redis and supports `Last-Event-ID` replay as well as session
         resumption via `X-SSE-Session-Id`; emits an envelope with `operation = RESYNC` if the
-        requested ID was evicted from the Redis Stream. Emits keep-alive `heartbeat` SSE events
-        (`operation = HEARTBEAT`, without an SSE `id`) every 5 seconds and closes cleanly before
-        JWT `exp`. Served by `sse-stream-service`.
+        requested ID was evicted from the Redis Stream. Emits an initial `heartbeat` SSE event
+        (`operation = HEARTBEAT`, without an SSE `id`) immediately upon connection, followed by
+        periodic keep-alive heartbeats every 5 seconds, and closes cleanly before JWT `exp`.
+        Served by `sse-stream-service`.
       parameters:
         - name: Last-Event-ID
           in: header
@@ -637,6 +638,27 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/EventEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/stream/sessions:
+    get:
+      tags:
+        - SseStream
+      operationId: getSseSessions
+      summary: List SSE sessions stored in Redis
+      description: >
+        Returns all persisted SSE sessions currently stored in Redis (both active and recently
+        disconnected sessions within their TTL). Served by `sse-stream-service`.
+      responses:
+        '200':
+          description: List of SSE sessions from Redis
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SseSessionDto'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1271,6 +1293,47 @@ components:
             - $ref: '#/components/schemas/UserDto'
             - $ref: '#/components/schemas/PublicUserDto'
             - $ref: '#/components/schemas/UserMessageDto'
+
+    SseSessionStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - DISCONNECTED
+
+    SseSessionDto:
+      type: object
+      required:
+        - sessionId
+        - playerId
+        - nodeId
+        - connectedAt
+        - lastActivityAt
+        - status
+      properties:
+        sessionId:
+          type: string
+        playerId:
+          type: string
+        subject:
+          type: string
+          nullable: true
+        nodeId:
+          type: string
+        lastEventId:
+          type: string
+          nullable: true
+        connectedAt:
+          type: string
+          format: date-time
+        lastActivityAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/SseSessionStatus'
 
     ProblemDetail:
       type: object
