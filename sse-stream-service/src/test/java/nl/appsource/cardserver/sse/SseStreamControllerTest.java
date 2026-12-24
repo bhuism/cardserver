@@ -14,6 +14,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -30,6 +32,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -79,6 +82,7 @@ class SseStreamControllerTest {
                 assertEquals("100-0", sse.id());
                 assertEquals(OperationType.RESYNC, sse.data().operation());
             })
+            .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
             .thenAwait(Duration.ofSeconds(20))
             .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
             .thenAwait(Duration.ofSeconds(20))
@@ -205,5 +209,23 @@ class SseStreamControllerTest {
         StepVerifier.create(resolver.resolvePlayerId(jwt))
             .expectNext("legacy-cb-doc-id")
             .verifyComplete();
+    }
+
+    @Test
+    void setsAntiBufferingHeadersOnSseEndpointOnly() {
+        final SseResponseHeadersWebFilter filter = new SseResponseHeadersWebFilter();
+
+        final MockServerWebExchange sseExchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get(SseStreamApi.PATH_STREAM_EVENTS).build()
+        );
+        StepVerifier.create(filter.filter(sseExchange, ex -> Mono.empty())).verifyComplete();
+        assertEquals("no", sseExchange.getResponse().getHeaders().getFirst(SseResponseHeadersWebFilter.X_ACCEL_BUFFERING_HEADER));
+        assertEquals("no-cache", sseExchange.getResponse().getHeaders().getCacheControl());
+
+        final MockServerWebExchange otherExchange = MockServerWebExchange.from(
+            MockServerHttpRequest.get("/actuator/health").build()
+        );
+        StepVerifier.create(filter.filter(otherExchange, ex -> Mono.empty())).verifyComplete();
+        assertNull(otherExchange.getResponse().getHeaders().getFirst(SseResponseHeadersWebFilter.X_ACCEL_BUFFERING_HEADER));
     }
 }

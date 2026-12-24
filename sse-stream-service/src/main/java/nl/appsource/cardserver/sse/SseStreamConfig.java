@@ -22,4 +22,10 @@ public class SseStreamConfig {
     public Clock systemClock() {
         return Clock.systemUTC();
     }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public SseResponseHeadersWebFilter sseResponseHeadersWebFilter() {
+        return new SseResponseHeadersWebFilter();
+    }
 }

@@ -63,7 +63,7 @@ public class SseStreamController implements SseStreamApi {
                     .onBackpressureBuffer(properties.getBackpressureBufferSize(), BufferOverflowStrategy.DROP_OLDEST)
                     .map(this::toSse);
 
-                final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(properties.getHeartbeatInterval())
+                final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(Duration.ZERO, properties.getHeartbeatInterval())
                     .onBackpressureDrop()
                     .map(tick -> ServerSentEvent.<EventEnvelope<?>>builder().comment("heartbeat").build());
 
