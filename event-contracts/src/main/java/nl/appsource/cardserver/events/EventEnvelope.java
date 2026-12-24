@@ -20,4 +20,8 @@ public record EventEnvelope<T>(
     public static EventEnvelope<Void> resync(final String eventId, final String reason) {
         return new EventEnvelope<>(eventId, null, reason, OperationType.RESYNC, 0L, null);
     }
+
+    public static EventEnvelope<Void> heartbeat() {
+        return new EventEnvelope<>(null, null, null, OperationType.HEARTBEAT, 0L, null);
+    }
 }

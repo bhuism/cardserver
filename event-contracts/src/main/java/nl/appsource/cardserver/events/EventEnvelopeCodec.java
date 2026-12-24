@@ -80,7 +80,11 @@ public class EventEnvelopeCodec {
     }
 
     private Object deserializePayload(final EntityType entityType, final OperationType operation, final String payloadJson) {
-        if (payloadJson == null || payloadJson.isBlank() || operation == OperationType.DELETE || operation == OperationType.RESYNC || entityType == null) {
+        if (payloadJson == null || payloadJson.isBlank()
+            || operation == OperationType.DELETE
+            || operation == OperationType.RESYNC
+            || operation == OperationType.HEARTBEAT
+            || entityType == null) {
             return null;
         }
         return switch (entityType) {

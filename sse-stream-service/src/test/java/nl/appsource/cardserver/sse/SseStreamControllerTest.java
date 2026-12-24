@@ -92,11 +92,11 @@ class SseStreamControllerTest {
                 assertEquals("100-0", sse.id());
                 assertEquals(OperationType.RESYNC, sse.data().operation());
             })
-            .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .thenAwait(Duration.ofSeconds(5))
-            .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .thenAwait(Duration.ofSeconds(5))
-            .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
             .thenAwait(Duration.ofSeconds(2))
             .verifyComplete();
 
@@ -104,6 +104,19 @@ class SseStreamControllerTest {
         verify(sessionStore).recordEvent("session-p0", "100-0");
         verify(sessionStore, times(2)).touch("session-p0");
         verify(sessionStore).disconnect("session-p0", "p0");
+    }
+
+    private static void assertHeartbeatEvent(final ServerSentEvent<EventEnvelope<?>> sse) {
+        assertEquals("heartbeat", sse.event());
+        assertNull(sse.id());
+        assertNull(sse.comment());
+        assertNotNull(sse.data());
+        assertEquals(OperationType.HEARTBEAT, sse.data().operation());
+        assertNull(sse.data().eventId());
+        assertNull(sse.data().entityType());
+        assertNull(sse.data().entityId());
+        assertEquals(0L, sse.data().version());
+        assertNull(sse.data().payload());
     }
 
     @Test

@@ -93,6 +93,15 @@ class EventEnvelopeCodecTest {
         assertEquals(OperationType.RESYNC, restoredResync.operation());
         assertEquals("evicted-last-event-id", restoredResync.entityId());
         assertNull(restoredResync.payload());
+
+        final EventEnvelope<Void> heartbeatEnvelope = EventEnvelope.heartbeat();
+        final EventEnvelope<?> restoredHeartbeat = envelopeCodec.fromJson(envelopeCodec.toJson(heartbeatEnvelope));
+        assertEquals(OperationType.HEARTBEAT, restoredHeartbeat.operation());
+        assertNull(restoredHeartbeat.eventId());
+        assertNull(restoredHeartbeat.entityType());
+        assertNull(restoredHeartbeat.entityId());
+        assertEquals(0L, restoredHeartbeat.version());
+        assertNull(restoredHeartbeat.payload());
     }
 
     @Test

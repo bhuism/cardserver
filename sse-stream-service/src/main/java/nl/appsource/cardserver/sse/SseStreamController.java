@@ -97,9 +97,7 @@ public class SseStreamController implements SseStreamApi {
                         .thenReturn(envelope))
                     .map(this::toSse);
 
-                final ServerSentEvent<EventEnvelope<?>> heartbeatSse = ServerSentEvent.<EventEnvelope<?>>builder()
-                    .comment("heartbeat")
-                    .build();
+                final ServerSentEvent<EventEnvelope<?>> heartbeatSse = toSse(EventEnvelope.heartbeat());
                 final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(Duration.ZERO, properties.getHeartbeatInterval())
                     .onBackpressureDrop()
                     .concatMap(tick -> tick == 0L
@@ -129,9 +127,14 @@ public class SseStreamController implements SseStreamApi {
     }
 
     private ServerSentEvent<EventEnvelope<?>> toSse(final EventEnvelope<?> envelope) {
-        final String eventName = envelope.operation() == OperationType.RESYNC
-            ? "resync"
-            : (envelope.entityType() == null ? "event" : envelope.entityType().name().toLowerCase(Locale.ROOT));
+        final String eventName;
+        if (envelope.operation() == OperationType.RESYNC) {
+            eventName = "resync";
+        } else if (envelope.operation() == OperationType.HEARTBEAT) {
+            eventName = "heartbeat";
+        } else {
+            eventName = envelope.entityType() == null ? "event" : envelope.entityType().name().toLowerCase(Locale.ROOT);
+        }
         return ServerSentEvent.<EventEnvelope<?>>builder()
             .id(envelope.eventId())
             .event(eventName)

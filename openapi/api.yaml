@@ -607,8 +607,9 @@ paths:
         Streams filtered and sanitized `EventEnvelope` JSON payloads as `text/event-stream`.
         Persists SSE sessions in Redis and supports `Last-Event-ID` replay as well as session
         resumption via `X-SSE-Session-Id`; emits an envelope with `operation = RESYNC` if the
-        requested ID was evicted from the Redis Stream. Emits keep-alive heartbeat comments
-        every 5 seconds and closes cleanly before JWT `exp`. Served by `sse-stream-service`.
+        requested ID was evicted from the Redis Stream. Emits keep-alive `heartbeat` SSE events
+        (`operation = HEARTBEAT`, without an SSE `id`) every 5 seconds and closes cleanly before
+        JWT `exp`. Served by `sse-stream-service`.
       parameters:
         - name: Last-Event-ID
           in: header
@@ -829,6 +830,7 @@ components:
         - UPSERT
         - DELETE
         - RESYNC
+        - HEARTBEAT
 
     GameDto:
       type: object
@@ -1242,13 +1244,13 @@ components:
     EventEnvelope:
       type: object
       required:
-        - eventId
         - operation
         - version
       properties:
         eventId:
           type: string
-          description: Redis Stream entry ID (use as Last-Event-ID on reconnect)
+          nullable: true
+          description: Redis Stream entry ID (use as Last-Event-ID on reconnect; null for HEARTBEAT events)
         entityType:
           $ref: '#/components/schemas/EntityType'
           nullable: true
