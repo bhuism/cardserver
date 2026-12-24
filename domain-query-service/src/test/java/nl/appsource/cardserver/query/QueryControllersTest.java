@@ -9,6 +9,7 @@ import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.repository.BoomRepository;
 import nl.appsource.cardserver.documents.repository.GameRepository;
 import nl.appsource.cardserver.documents.repository.UserRepository;
+import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.query.controller.GameQueryController;
 import nl.appsource.cardserver.query.controller.ResyncController;
 import nl.appsource.cardserver.query.controller.UserQueryController;
@@ -22,6 +23,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.Limit;
+import org.springframework.data.redis.connection.stream.MapRecord;
+import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StreamRecords;
+import org.springframework.data.redis.core.ReactiveStreamOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -37,6 +45,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
@@ -75,6 +86,9 @@ class QueryControllersTest {
 
     @MockitoBean
     private ReactiveJwtDecoder reactiveJwtDecoder;
+
+    @MockitoBean
+    private ReactiveStringRedisTemplate redisTemplate;
 
     @Test
     void getGameStripsOpponentUnplayedCardsAndBlocksNonParticipants() {
@@ -177,6 +191,7 @@ class QueryControllersTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void resyncSnapshotReturnsSanitizedState() {
         final User alice = new User();
         alice.setId("alice-1");
@@ -186,6 +201,15 @@ class QueryControllersTest {
         alice.setEmail("alice@example.com");
         alice.setProviderId("keycloak");
         alice.setInvites(new ArrayList<>());
+
+        final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
+        final MapRecord<String, Object, Object> latestRecord = StreamRecords.newRecord()
+            .in(RedisStreams.DOMAIN_EVENTS)
+            .withId(RecordId.of("1700000000000-0"))
+            .ofMap(Map.of("eventId", "1700000000000-0"));
+        when(redisTemplate.opsForStream()).thenReturn(streamOps);
+        when(streamOps.reverseRange(eq(RedisStreams.DOMAIN_EVENTS), any(Range.class), any(Limit.class)))
+            .thenReturn(Flux.just(latestRecord));
 
         when(userRepository.findById("alice-1")).thenReturn(Mono.just(alice));
         when(userRepository.getFriends("alice-1")).thenReturn(Flux.empty());
@@ -202,7 +226,8 @@ class QueryControllersTest {
             .jsonPath("$.self.id").isEqualTo("alice-1")
             .jsonPath("$.self.version").isEqualTo(5)
             .jsonPath("$.games").isArray()
-            .jsonPath("$.booms").isArray();
+            .jsonPath("$.booms").isArray()
+            .jsonPath("$.latestEventId").isEqualTo("1700000000000-0");
     }
 
     @Test

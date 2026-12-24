@@ -317,6 +317,16 @@ ingress:
             service:
               identifier: domain-command-service
               port: http
+          - path: /api/v1/users/me/preferences
+            pathType: Exact
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /api/v1/users/messages
+            pathType: Prefix
+            service:
+              identifier: domain-command-service
+              port: http
           # Microservice OpenAPI Schema endpoints
           - path: /schema/command-api.yaml
             pathType: Exact

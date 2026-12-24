@@ -12,16 +12,22 @@ import nl.appsource.cardserver.documents.mapper.GameDocumentMapper;
 import nl.appsource.cardserver.documents.repository.BoomRepository;
 import nl.appsource.cardserver.documents.repository.GameRepository;
 import nl.appsource.cardserver.documents.repository.UserRepository;
+import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.query.api.ResyncApi;
 import nl.appsource.cardserver.query.sanitizer.GameVisibilitySanitizer;
 import nl.appsource.cardserver.query.sanitizer.UserVisibilitySanitizer;
 import nl.appsource.cardserver.security.PlayerIdResolver;
 import nl.appsource.cardserver.webflux.NotFoundException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.Limit;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @RestController
@@ -34,6 +40,7 @@ public class ResyncController implements ResyncApi {
     private final UserVisibilitySanitizer userSanitizer;
     private final UserQueryController userQueryController;
     private final PlayerIdResolver playerIdResolver;
+    private final ObjectProvider<ReactiveStringRedisTemplate> redisTemplateProvider;
 
     public ResyncController(
         final UserRepository userRepository,
@@ -42,7 +49,8 @@ public class ResyncController implements ResyncApi {
         final GameVisibilitySanitizer gameSanitizer,
         final UserVisibilitySanitizer userSanitizer,
         final UserQueryController userQueryController,
-        final PlayerIdResolver playerIdResolver
+        final PlayerIdResolver playerIdResolver,
+        final ObjectProvider<ReactiveStringRedisTemplate> redisTemplateProvider
     ) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
@@ -51,6 +59,7 @@ public class ResyncController implements ResyncApi {
         this.userSanitizer = userSanitizer;
         this.userQueryController = userQueryController;
         this.playerIdResolver = playerIdResolver;
+        this.redisTemplateProvider = redisTemplateProvider;
     }
 
     @Override
@@ -59,7 +68,7 @@ public class ResyncController implements ResyncApi {
         final int safeLimit = Math.max(1, Math.min(limit == null ? 50 : limit, 200));
 
         return playerIdResolver.resolveCurrentPlayerId(jwt)
-            .flatMap(playerId -> {
+            .flatMap(playerId -> resolveLatestEventId().flatMap(latestEventId -> {
                 final Mono<UserDto> selfMono = userRepository.findById(playerId)
                     .switchIfEmpty(Mono.error(new NotFoundException("User not found: " + playerId)))
                     .map(userSanitizer::toSelf);
@@ -86,8 +95,24 @@ public class ResyncController implements ResyncApi {
                         tuple.getT3(),
                         tuple.getT4(),
                         tuple.getT5(),
-                        null
+                        latestEventId.orElse(null)
                     ));
+            }));
+    }
+
+    private Mono<Optional<String>> resolveLatestEventId() {
+        final ReactiveStringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
+        if (redisTemplate == null) {
+            return Mono.just(Optional.empty());
+        }
+        return redisTemplate.opsForStream()
+            .reverseRange(RedisStreams.DOMAIN_EVENTS, Range.unbounded(), Limit.limit().count(1))
+            .next()
+            .map(record -> Optional.of(record.getId().getValue()))
+            .defaultIfEmpty(Optional.empty())
+            .onErrorResume(ex -> {
+                log.warn("Failed to resolve latest event ID from Redis stream {}", RedisStreams.DOMAIN_EVENTS, ex);
+                return Mono.just(Optional.empty());
             });
     }
 }
