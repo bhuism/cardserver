@@ -6,6 +6,7 @@ import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.BufferOverflowStrategy;
@@ -17,15 +18,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 
 @Slf4j
 @RestController
 public class SseStreamController implements SseStreamApi {
 
+    static final String SSE_SESSION_ID_HEADER = "X-SSE-Session-Id";
+
     private final StreamEventSource eventSource;
     private final SseEventFilterAndSanitizer sanitizer;
     private final JwtClaimExtractor claimExtractor;
     private final PlayerIdResolver playerIdResolver;
+    private final SseSessionStore sessionStore;
     private final SseStreamProperties properties;
     private final Clock clock;
 
@@ -34,6 +39,7 @@ public class SseStreamController implements SseStreamApi {
         final SseEventFilterAndSanitizer sanitizer,
         final JwtClaimExtractor claimExtractor,
         final PlayerIdResolver playerIdResolver,
+        final SseSessionStore sessionStore,
         final SseStreamProperties properties,
         final Clock clock
     ) {
@@ -41,6 +47,7 @@ public class SseStreamController implements SseStreamApi {
         this.sanitizer = sanitizer;
         this.claimExtractor = claimExtractor;
         this.playerIdResolver = playerIdResolver;
+        this.sessionStore = sessionStore;
         this.properties = properties;
         this.clock = clock;
     }
@@ -48,29 +55,71 @@ public class SseStreamController implements SseStreamApi {
     @Override
     public Flux<ServerSentEvent<EventEnvelope<?>>> streamEvents(
         final String lastEventId,
-        final Jwt jwt
+        final String sseSessionId,
+        final Jwt jwt,
+        final ServerHttpResponse response
     ) {
-        log.info("Starting event stream after event {}", lastEventId);
+        log.info("Starting event stream after event {} (session {})", lastEventId, sseSessionId);
         final Optional<Duration> remainingOpt = computeRemainingDuration(jwt);
         if (remainingOpt.isPresent() && (remainingOpt.get().isZero() || remainingOpt.get().isNegative())) {
             return Flux.empty();
         }
 
+        final Instant expiresAt = claimExtractor.extractExpiration(jwt).orElse(null);
+
         return playerIdResolver.resolveCurrentPlayerId(jwt)
-            .flatMapMany(playerId -> {
-                final Flux<ServerSentEvent<EventEnvelope<?>>> domainEvents = eventSource.streamEvents(lastEventId)
+            .flatMap(playerId -> sessionStore.openOrResume(sseSessionId, playerId, jwt.getSubject(), lastEventId, expiresAt)
+                .onErrorResume(ex -> {
+                    log.warn("Failed to persist SSE session for player {}; continuing with ephemeral session", playerId, ex);
+                    final Instant now = clock.instant();
+                    return Mono.just(new SseSession(
+                        UUID.randomUUID().toString(),
+                        playerId,
+                        jwt.getSubject(),
+                        "ephemeral",
+                        lastEventId,
+                        now,
+                        now,
+                        expiresAt,
+                        SseSessionStatus.ACTIVE
+                    ));
+                }))
+            .flatMapMany(session -> {
+                if (response != null && !response.isCommitted()) {
+                    response.getHeaders().set(SSE_SESSION_ID_HEADER, session.sessionId());
+                }
+
+                final String playerId = session.playerId();
+                final Flux<ServerSentEvent<EventEnvelope<?>>> domainEvents = eventSource.streamEvents(session.lastEventId())
                     .mapNotNull(envelope -> sanitizer.filterAndSanitize(envelope, playerId).orElse(null))
                     .onBackpressureBuffer(properties.getBackpressureBufferSize(), BufferOverflowStrategy.DROP_OLDEST)
+                    .concatMap(envelope -> sessionStore.recordEvent(session.sessionId(), envelope.eventId())
+                        .thenReturn(envelope))
                     .map(this::toSse);
 
+                final ServerSentEvent<EventEnvelope<?>> heartbeatSse = ServerSentEvent.<EventEnvelope<?>>builder()
+                    .comment("heartbeat")
+                    .build();
                 final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(Duration.ZERO, properties.getHeartbeatInterval())
                     .onBackpressureDrop()
-                    .map(tick -> ServerSentEvent.<EventEnvelope<?>>builder().comment("heartbeat").build());
+                    .concatMap(tick -> tick == 0L
+                        ? Mono.just(heartbeatSse)
+                        : sessionStore.touch(session.sessionId()).thenReturn(heartbeatSse));
 
                 final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats);
-                return remainingOpt
+                final Flux<ServerSentEvent<EventEnvelope<?>>> bounded = remainingOpt
                     .map(duration -> merged.takeUntilOther(Mono.delay(duration)))
                     .orElse(merged);
+
+                return bounded.doFinally(signalType -> {
+                    final Mono<Void> disconnectMono = sessionStore.disconnect(session.sessionId(), playerId);
+                    if (disconnectMono != null) {
+                        disconnectMono.subscribe(
+                            unused -> { },
+                            ex -> log.warn("Failed to disconnect SSE session {}", session.sessionId(), ex)
+                        );
+                    }
+                });
             });
     }
 

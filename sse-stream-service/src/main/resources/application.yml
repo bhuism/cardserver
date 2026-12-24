@@ -26,3 +26,7 @@ cardserver:
     backpressure-buffer-size: 256
     batch-size: 100
     query-service-url: ${DOMAIN_QUERY_SERVICE_URL:}
+    session-key-prefix: "cardserver:sse:sessions:"
+    player-sessions-key-prefix: "cardserver:sse:player-sessions:"
+    session-ttl: 30m
+    session-disconnect-ttl: 5m

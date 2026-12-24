@@ -600,11 +600,13 @@ paths:
         - SseStream
       x-spring-provide-args:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
+        - "org.springframework.http.server.reactive.ServerHttpResponse response"
       operationId: streamEvents
       summary: Subscribe to real-time Server-Sent Events
       description: >
         Streams filtered and sanitized `EventEnvelope` JSON payloads as `text/event-stream`.
-        Supports `Last-Event-ID` replay; emits an envelope with `operation = RESYNC` if the
+        Persists SSE sessions in Redis and supports `Last-Event-ID` replay as well as session
+        resumption via `X-SSE-Session-Id`; emits an envelope with `operation = RESYNC` if the
         requested ID was evicted from the Redis Stream. Emits keep-alive heartbeat comments
         every 20 seconds and closes cleanly before JWT `exp`. Served by `sse-stream-service`.
       parameters:
@@ -614,9 +616,20 @@ paths:
           description: Last received Redis Stream event ID for replay after reconnect
           schema:
             type: string
+        - name: X-SSE-Session-Id
+          in: header
+          required: false
+          description: Existing SSE session identifier to resume a persisted Redis SSE session
+          schema:
+            type: string
       responses:
         '200':
           description: Server-Sent Events stream of `EventEnvelope` records
+          headers:
+            X-SSE-Session-Id:
+              description: Persisted Redis SSE session identifier for this connection
+              schema:
+                type: string
           content:
             text/event-stream:
               schema:

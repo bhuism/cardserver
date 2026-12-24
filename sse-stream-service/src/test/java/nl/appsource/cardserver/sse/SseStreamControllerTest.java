@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.http.server.reactive.MockServerHttpResponse;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -29,12 +30,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SseStreamControllerTest {
@@ -60,11 +67,13 @@ class SseStreamControllerTest {
         final StreamEventSource source = lastId -> Flux.concat(Flux.just(resyncEvent), Flux.never());
 
         final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseSessionStore sessionStore = passthroughSessionStore(fixedClock);
         final SseStreamController controller = new SseStreamController(
             source,
             new SseEventFilterAndSanitizer(),
             claimExtractor,
             jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
             properties,
             fixedClock
         );
@@ -76,7 +85,8 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(55))
             .build();
 
-        StepVerifier.withVirtualTime(() -> controller.streamEvents("1-0", jwt))
+        final MockServerHttpResponse response = new MockServerHttpResponse();
+        StepVerifier.withVirtualTime(() -> controller.streamEvents("1-0", null, jwt, response))
             .assertNext((final ServerSentEvent<EventEnvelope<?>> sse) -> {
                 assertEquals("resync", sse.event());
                 assertEquals("100-0", sse.id());
@@ -89,6 +99,11 @@ class SseStreamControllerTest {
             .assertNext(sse -> assertEquals("heartbeat", sse.comment()))
             .thenAwait(Duration.ofSeconds(5))
             .verifyComplete();
+
+        assertEquals("session-p0", response.getHeaders().getFirst(SseStreamController.SSE_SESSION_ID_HEADER));
+        verify(sessionStore).recordEvent("session-p0", "100-0");
+        verify(sessionStore, times(2)).touch("session-p0");
+        verify(sessionStore).disconnect("session-p0", "p0");
     }
 
     @Test
@@ -101,11 +116,13 @@ class SseStreamControllerTest {
         final StreamEventSource source = lastId -> "150-0".equals(lastId) ? Flux.just(deleteEvent) : Flux.empty();
 
         final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseSessionStore sessionStore = passthroughSessionStore(fixedClock);
         final SseStreamController controller = new SseStreamController(
             source,
             new SseEventFilterAndSanitizer(),
             claimExtractor,
             jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
             properties,
             fixedClock
         );
@@ -117,13 +134,114 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents("150-0", jwt).take(1))
+        StepVerifier.create(controller.streamEvents("150-0", null, jwt, new MockServerHttpResponse()).take(1))
             .assertNext(sse -> {
                 assertEquals("game", sse.event());
                 assertEquals("200-0", sse.id());
                 assertEquals(OperationType.DELETE, sse.data().operation());
             })
             .verifyComplete();
+
+        verify(sessionStore).recordEvent("session-p0", "200-0");
+        verify(sessionStore).disconnect("session-p0", "p0");
+    }
+
+    @Test
+    void resumesSessionFromPersistedLastEventIdWhenHeaderOmitted() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+
+        final SseSessionStore sessionStore = mock(SseSessionStore.class);
+        final SseSession resumedSession = new SseSession(
+            "persisted-session-1",
+            "p0",
+            "p0",
+            "pod-2",
+            "150-0",
+            now.minusSeconds(60),
+            now,
+            now.plusSeconds(120),
+            SseSessionStatus.ACTIVE
+        );
+        when(sessionStore.openOrResume(eq("persisted-session-1"), eq("p0"), eq("p0"), eq(null), any()))
+            .thenReturn(Mono.just(resumedSession));
+        when(sessionStore.recordEvent("persisted-session-1", "200-0")).thenReturn(Mono.empty());
+        when(sessionStore.touch("persisted-session-1")).thenReturn(Mono.empty());
+        when(sessionStore.disconnect("persisted-session-1", "p0")).thenReturn(Mono.empty());
+
+        final AtomicReference<String> requestedCursor = new AtomicReference<>();
+        final EventEnvelope<Void> deleteEvent = new EventEnvelope<>("200-0", EntityType.GAME, "game-1", OperationType.DELETE, 9L, null);
+        final StreamEventSource source = lastId -> {
+            requestedCursor.set(lastId);
+            return Flux.just(deleteEvent);
+        };
+
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseStreamController controller = new SseStreamController(
+            source,
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("token")
+            .header("alg", "RS256")
+            .subject("p0")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(120))
+            .build();
+
+        final MockServerHttpResponse response = new MockServerHttpResponse();
+        StepVerifier.create(controller.streamEvents(null, "persisted-session-1", jwt, response).take(1))
+            .assertNext(sse -> assertEquals("200-0", sse.id()))
+            .verifyComplete();
+
+        assertEquals("150-0", requestedCursor.get());
+        assertEquals("persisted-session-1", response.getHeaders().getFirst(SseStreamController.SSE_SESSION_ID_HEADER));
+        verify(sessionStore).recordEvent("persisted-session-1", "200-0");
+        verify(sessionStore).disconnect("persisted-session-1", "p0");
+    }
+
+    @Test
+    void continuesStreamingWithEphemeralSessionWhenRedisSessionOpenFails() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+
+        final SseSessionStore sessionStore = mock(SseSessionStore.class);
+        when(sessionStore.openOrResume(any(), any(), any(), any(), any()))
+            .thenReturn(Mono.error(new RuntimeException("redis unavailable")));
+        when(sessionStore.recordEvent(any(), any())).thenReturn(Mono.empty());
+        when(sessionStore.touch(any())).thenReturn(Mono.empty());
+        when(sessionStore.disconnect(any(), any())).thenReturn(Mono.empty());
+
+        final EventEnvelope<Void> deleteEvent = new EventEnvelope<>("200-0", EntityType.GAME, "game-1", OperationType.DELETE, 9L, null);
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseStreamController controller = new SseStreamController(
+            lastId -> Flux.just(deleteEvent),
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("token")
+            .header("alg", "RS256")
+            .subject("p0")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(120))
+            .build();
+
+        final MockServerHttpResponse response = new MockServerHttpResponse();
+        StepVerifier.create(controller.streamEvents("150-0", null, jwt, response).take(1))
+            .assertNext(sse -> assertEquals("200-0", sse.id()))
+            .verifyComplete();
+
+        assertNotNull(response.getHeaders().getFirst(SseStreamController.SSE_SESSION_ID_HEADER));
     }
 
     @Test
@@ -155,6 +273,7 @@ class SseStreamControllerTest {
             new SseEventFilterAndSanitizer(),
             claimExtractor,
             resolver,
+            passthroughSessionStore(fixedClock),
             new SseStreamProperties(),
             fixedClock
         );
@@ -166,12 +285,39 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents(null, jwt).take(1))
+        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(1))
             .assertNext(sse -> {
                 assertEquals("message", sse.event());
                 assertEquals("300-0", sse.id());
             })
             .verifyComplete();
+    }
+
+    private static SseSessionStore passthroughSessionStore(final Clock clock) {
+        final SseSessionStore store = mock(SseSessionStore.class);
+        when(store.openOrResume(any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            final String requestedSessionId = inv.getArgument(0);
+            final String playerId = inv.getArgument(1);
+            final String subject = inv.getArgument(2);
+            final String lastEventId = inv.getArgument(3);
+            final Instant expiresAt = inv.getArgument(4);
+            final String sessionId = requestedSessionId != null ? requestedSessionId : "session-" + playerId;
+            return Mono.just(new SseSession(
+                sessionId,
+                playerId,
+                subject,
+                "test-node",
+                lastEventId,
+                clock.instant(),
+                clock.instant(),
+                expiresAt,
+                SseSessionStatus.ACTIVE
+            ));
+        });
+        when(store.recordEvent(any(), any())).thenReturn(Mono.empty());
+        when(store.touch(any())).thenReturn(Mono.empty());
+        when(store.disconnect(any(), any())).thenReturn(Mono.empty());
+        return store;
     }
 
     @Test

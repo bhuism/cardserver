@@ -15,6 +15,10 @@ public class SseStreamProperties {
     private int backpressureBufferSize = 256;
     private long batchSize = 100L;
     private String queryServiceUrl = "";
+    private String sessionKeyPrefix = RedisStreams.SSE_SESSION_KEY_PREFIX;
+    private String playerSessionsKeyPrefix = RedisStreams.SSE_PLAYER_SESSIONS_KEY_PREFIX;
+    private Duration sessionTtl = Duration.ofMinutes(30);
+    private Duration sessionDisconnectTtl = Duration.ofMinutes(5);
 
     public String getStreamKey() {
         return streamKey;
@@ -70,5 +74,37 @@ public class SseStreamProperties {
 
     public void setQueryServiceUrl(final String value) {
         this.queryServiceUrl = value;
+    }
+
+    public String getSessionKeyPrefix() {
+        return sessionKeyPrefix;
+    }
+
+    public void setSessionKeyPrefix(final String value) {
+        this.sessionKeyPrefix = value;
+    }
+
+    public String getPlayerSessionsKeyPrefix() {
+        return playerSessionsKeyPrefix;
+    }
+
+    public void setPlayerSessionsKeyPrefix(final String value) {
+        this.playerSessionsKeyPrefix = value;
+    }
+
+    public Duration getSessionTtl() {
+        return sessionTtl;
+    }
+
+    public void setSessionTtl(final Duration value) {
+        this.sessionTtl = value;
+    }
+
+    public Duration getSessionDisconnectTtl() {
+        return sessionDisconnectTtl;
+    }
+
+    public void setSessionDisconnectTtl(final Duration value) {
+        this.sessionDisconnectTtl = value;
     }
 }

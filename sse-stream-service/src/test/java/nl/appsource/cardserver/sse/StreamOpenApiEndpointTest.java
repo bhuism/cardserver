@@ -44,6 +44,9 @@ class StreamOpenApiEndpointTest {
     private SseEventFilterAndSanitizer sanitizer;
 
     @MockitoBean
+    private SseSessionStore sseSessionStore;
+
+    @MockitoBean
     private SseStreamProperties properties;
 
     @MockitoBean
@@ -62,6 +65,7 @@ class StreamOpenApiEndpointTest {
             .expectBody(String.class)
             .value(body -> {
                 assertThat(body).contains("operationId: streamEvents");
+                assertThat(body).contains("X-SSE-Session-Id");
                 assertThat(body).doesNotContain("operationId: createGame");
             });
     }

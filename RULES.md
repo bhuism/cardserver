@@ -4,6 +4,11 @@ sessionId: session-261218-112831-1oog
 
 # Requirements
 
+
+### Architectural
+
+- **Use common microservice architecture principles, like Separation of Concerns and Single Responsibility Principle
+
 ### Overal technical blocks
 - **Stateless OAuth2/OIDC security:** Replace the current DB-backed `MyJwtAuthenticationConverter` with local Keycloak JWKS JWT validation across all HTTP services (no Spring API Gateway, no Redis sessions).
 - **CQRS split:** Separate write mutations (`domain-command-service`) from read/snapshot hydration (`domain-query-service`), both backed by reactive Couchbase with `@Version`/CAS optimistic locking.
