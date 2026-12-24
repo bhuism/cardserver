@@ -22,8 +22,8 @@ public class SseResponseHeadersWebFilter implements WebFilter, Ordered {
     @Override
     public Mono<Void> filter(final ServerWebExchange exchange, final WebFilterChain chain) {
         final String path = exchange.getRequest().getPath().pathWithinApplication().value();
-        log.info("Setting SSE response headers for path: {}", path);
         if (SseStreamApi.PATH_STREAM_EVENTS.equals(path)) {
+            log.info("Setting SSE response headers for path: {}", path);
             final HttpHeaders headers = exchange.getResponse().getHeaders();
             headers.set(X_ACCEL_BUFFERING_HEADER, "no");
             headers.setCacheControl("no-cache");
