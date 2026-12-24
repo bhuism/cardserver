@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.cdc;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.Card;
@@ -12,8 +13,6 @@ import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.events.EntityType;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,10 +27,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+@Slf4j
 @Component
 public class DcpDocumentMapper {
-
-    private static final Logger LOG = LoggerFactory.getLogger(DcpDocumentMapper.class);
 
     private final JsonMapper jsonMapper;
 
@@ -68,7 +66,7 @@ public class DcpDocumentMapper {
                 payload
             ));
         } catch (final RuntimeException ex) {
-            LOG.warn("Skipping non-domain or unparseable DCP mutation for document {}", documentId, ex);
+            log.warn("Skipping non-domain or unparseable DCP mutation for document {}", documentId, ex);
             return Optional.empty();
         }
     }

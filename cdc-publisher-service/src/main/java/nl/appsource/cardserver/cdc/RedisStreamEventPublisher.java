@@ -1,11 +1,10 @@
 package nl.appsource.cardserver.cdc;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.EventEnvelopeCodec;
 import nl.appsource.cardserver.events.RedisStreams;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.ReactiveRedisConnection;
 import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStreamCommands;
@@ -20,10 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @Service
 public class RedisStreamEventPublisher {
-
-    private static final Logger LOG = LoggerFactory.getLogger(RedisStreamEventPublisher.class);
 
     private final ReactiveRedisConnectionFactory connectionFactory;
     private final EventEnvelopeCodec envelopeCodec;
@@ -80,7 +78,7 @@ public class RedisStreamEventPublisher {
                 : connection.hashCommands().hSet(key, field, value);
             return writeOp
                 .onErrorResume(ex -> {
-                    LOG.warn("Failed to cache user subject mapping for subject {} -> {}", userDto.subject(), documentId, ex);
+                    log.warn("Failed to cache user subject mapping for subject {} -> {}", userDto.subject(), documentId, ex);
                     return Mono.empty();
                 })
                 .then();

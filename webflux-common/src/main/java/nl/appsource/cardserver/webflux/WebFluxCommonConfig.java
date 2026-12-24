@@ -1,7 +1,6 @@
 package nl.appsource.cardserver.webflux;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,12 +22,11 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Properties;
 
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(CardserverWebFluxProperties.class)
 @Import(OpenApiSchemaController.class)
 public class WebFluxCommonConfig {
-
-    private static final Logger LOG = LoggerFactory.getLogger(WebFluxCommonConfig.class);
 
     @Bean
     @ConditionalOnMissingBean
@@ -85,7 +83,7 @@ public class WebFluxCommonConfig {
             );
             return commitId;
         } catch (IOException ex) {
-            LOG.warn("Failed to read git.properties from classpath", ex);
+            log.warn("Failed to read git.properties from classpath", ex);
             return null;
         }
     }

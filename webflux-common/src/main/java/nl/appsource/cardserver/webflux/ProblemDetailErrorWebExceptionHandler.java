@@ -1,7 +1,6 @@
 package nl.appsource.cardserver.webflux;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
@@ -22,10 +21,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Order(-2)
 public class ProblemDetailErrorWebExceptionHandler implements WebExceptionHandler {
-
-    private static final Logger LOG = LoggerFactory.getLogger(ProblemDetailErrorWebExceptionHandler.class);
 
     private final JsonMapper jsonMapper;
 
@@ -83,7 +81,7 @@ public class ProblemDetailErrorWebExceptionHandler implements WebExceptionHandle
             problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, illegalArgumentException.getMessage());
             problem.setTitle("Bad Request");
         } else {
-            LOG.error("Unhandled exception on {}", exchange.getRequest().getPath(), ex);
+            log.error("Unhandled exception on {}", exchange.getRequest().getPath(), ex);
             problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
             problem.setTitle("Internal Server Error");
         }
