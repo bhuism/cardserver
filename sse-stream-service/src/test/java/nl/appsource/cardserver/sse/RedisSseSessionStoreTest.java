@@ -315,4 +315,22 @@ class RedisSseSessionStoreTest {
 
         StepVerifier.create(store.findAll()).verifyComplete();
     }
+
+    @Test
+    void findOnlinePlayerIdsReturnsDistinctActivePlayersOnly() {
+        final SseSession p1Tab1 = store.openOrResume(null, "player-1", "sub-1", null, null).block();
+        final SseSession p1Tab2 = store.openOrResume(null, "player-1", "sub-1", null, null).block();
+        final SseSession p2 = store.openOrResume(null, "player-2", "sub-2", null, null).block();
+        final SseSession p3 = store.openOrResume(null, "player-3", "sub-3", null, null).block();
+        assertNotNull(p1Tab1);
+        assertNotNull(p1Tab2);
+        assertNotNull(p2);
+        assertNotNull(p3);
+        StepVerifier.create(store.disconnect(p3.sessionId(), "player-3")).verifyComplete();
+
+        final var onlinePlayerIds = store.findOnlinePlayerIds().collectList().block();
+        assertNotNull(onlinePlayerIds);
+        assertEquals(2, onlinePlayerIds.size());
+        assertEquals(Set.of("player-1", "player-2"), Set.copyOf(onlinePlayerIds));
+    }
 }

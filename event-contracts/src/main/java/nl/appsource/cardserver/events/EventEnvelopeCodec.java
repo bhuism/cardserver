@@ -2,6 +2,8 @@ package nl.appsource.cardserver.events;
 
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.GameDto;
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -92,6 +94,8 @@ public class EventEnvelopeCodec {
             case BOOM -> jsonMapper.readValue(payloadJson, BoomDto.class);
             case USER -> jsonMapper.readValue(payloadJson, UserDto.class);
             case MESSAGE -> jsonMapper.readValue(payloadJson, UserMessageDto.class);
+            case PRESENCE -> jsonMapper.readValue(payloadJson, PresenceDto.class);
+            case ONLINE_USERS -> jsonMapper.readValue(payloadJson, OnlineUsersDto.class);
             default -> throw new IllegalArgumentException("Unsupported entityType: " + entityType);
         };
     }

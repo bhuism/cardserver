@@ -51,6 +51,9 @@ class StreamOpenApiEndpointTest {
     private SseSessionStore sseSessionStore;
 
     @MockitoBean
+    private PresenceEventPublisher presenceEventPublisher;
+
+    @MockitoBean
     private SseStreamProperties properties;
 
     @MockitoBean

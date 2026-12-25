@@ -7,6 +7,8 @@ import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.GameEventCommand;
 import nl.appsource.cardserver.contracts.model.GameEventType;
 import nl.appsource.cardserver.contracts.model.GameVariant;
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.Suit;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import org.junit.jupiter.api.Test;
@@ -116,6 +118,18 @@ class EventEnvelopeCodecTest {
         final EventEnvelope<UserMessageDto> msgEnv = new EventEnvelope<>("4-0", EntityType.MESSAGE, "msg-1", OperationType.UPSERT, 0L, msg);
         final EventEnvelope<?> restoredMsg = envelopeCodec.fromStreamFields("4-0", envelopeCodec.toStreamFields(msgEnv));
         assertEquals(msg, assertInstanceOf(UserMessageDto.class, restoredMsg.payload()));
+
+        final EventEnvelope<PresenceDto> presenceEnv = EventEnvelope.presence("5-0", "p1", true);
+        final EventEnvelope<?> restoredPresence = envelopeCodec.fromStreamFields("5-0", envelopeCodec.toStreamFields(presenceEnv));
+        assertEquals(EntityType.PRESENCE, restoredPresence.entityType());
+        assertEquals("p1", restoredPresence.entityId());
+        assertEquals(new PresenceDto("p1", true), assertInstanceOf(PresenceDto.class, restoredPresence.payload()));
+
+        final EventEnvelope<OnlineUsersDto> onlineUsersEnv = EventEnvelope.onlineUsers(Set.of("p1", "p2"));
+        final EventEnvelope<?> restoredOnlineUsers = envelopeCodec.fromJson(envelopeCodec.toJson(onlineUsersEnv));
+        assertEquals(EntityType.ONLINE_USERS, restoredOnlineUsers.entityType());
+        assertNull(restoredOnlineUsers.eventId());
+        assertEquals(new OnlineUsersDto(Set.of("p1", "p2")), assertInstanceOf(OnlineUsersDto.class, restoredOnlineUsers.payload()));
     }
 
     @Test

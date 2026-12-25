@@ -5,6 +5,8 @@ import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.GameVariant;
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.PublicUserDto;
 import nl.appsource.cardserver.contracts.model.ScreenOrientation;
 import nl.appsource.cardserver.contracts.model.Suit;
@@ -84,5 +86,18 @@ class SseEventFilterAndSanitizerTest {
         final Optional<EventEnvelope<?>> resync = sanitizer.filterAndSanitize(EventEnvelope.resync("5-0", "evicted"), "anyone");
         assertTrue(resync.isPresent());
         assertEquals(OperationType.RESYNC, resync.get().operation());
+    }
+
+    @Test
+    void passesPresenceAndOnlineUsersEventsThrough() {
+        final EventEnvelope<PresenceDto> presenceEnv = EventEnvelope.presence("6-0", "p1", true);
+        final Optional<EventEnvelope<?>> filteredPresence = sanitizer.filterAndSanitize(presenceEnv, "p2");
+        assertTrue(filteredPresence.isPresent());
+        assertEquals(new PresenceDto("p1", true), assertInstanceOf(PresenceDto.class, filteredPresence.get().payload()));
+
+        final EventEnvelope<OnlineUsersDto> onlineUsersEnv = EventEnvelope.onlineUsers(Set.of("p1", "p2"));
+        final Optional<EventEnvelope<?>> filteredOnlineUsers = sanitizer.filterAndSanitize(onlineUsersEnv, "p2");
+        assertTrue(filteredOnlineUsers.isPresent());
+        assertEquals(new OnlineUsersDto(Set.of("p1", "p2")), assertInstanceOf(OnlineUsersDto.class, filteredOnlineUsers.get().payload()));
     }
 }

@@ -136,6 +136,16 @@ public class RedisSseSessionStore implements SseSessionStore {
     }
 
     @Override
+    public Flux<String> findOnlinePlayerIds() {
+        return findAll()
+            .filter(session -> session.status() == SseSessionStatus.ACTIVE
+                && session.playerId() != null
+                && !session.playerId().isBlank())
+            .map(SseSession::playerId)
+            .distinct();
+    }
+
+    @Override
     public Mono<Void> recordEvent(final String sessionId, final String eventId) {
         final String normalizedSessionId = normalizeBlank(sessionId);
         final String normalizedEventId = normalizeBlank(eventId);

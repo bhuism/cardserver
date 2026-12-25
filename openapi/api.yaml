@@ -608,8 +608,9 @@ paths:
         Persists SSE sessions in Redis and supports `Last-Event-ID` replay as well as session
         resumption via `X-SSE-Session-Id`; emits an envelope with `operation = RESYNC` if the
         requested ID was evicted from the Redis Stream. Emits an initial `heartbeat` SSE event
-        (`operation = HEARTBEAT`, without an SSE `id`) immediately upon connection, followed by
-        periodic keep-alive heartbeats every 5 seconds, and closes cleanly before JWT `exp`.
+        (`operation = HEARTBEAT`, without an SSE `id`) and an `online_users` snapshot immediately
+        upon connection, followed by periodic keep-alive heartbeats every 5 seconds and real-time
+        `presence` updates when users connect or disconnect, and closes cleanly before JWT `exp`.
         Served by `sse-stream-service`.
       parameters:
         - name: Last-Event-ID
@@ -845,6 +846,8 @@ components:
         - BOOM
         - USER
         - MESSAGE
+        - PRESENCE
+        - ONLINE_USERS
 
     OperationType:
       type: string
@@ -1293,6 +1296,30 @@ components:
             - $ref: '#/components/schemas/UserDto'
             - $ref: '#/components/schemas/PublicUserDto'
             - $ref: '#/components/schemas/UserMessageDto'
+            - $ref: '#/components/schemas/PresenceDto'
+            - $ref: '#/components/schemas/OnlineUsersDto'
+
+    PresenceDto:
+      type: object
+      required:
+        - userId
+        - online
+      properties:
+        userId:
+          type: string
+        online:
+          type: boolean
+
+    OnlineUsersDto:
+      type: object
+      required:
+        - userIds
+      properties:
+        userIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
 
     SseSessionStatus:
       type: string

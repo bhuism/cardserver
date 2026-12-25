@@ -1,5 +1,10 @@
 package nl.appsource.cardserver.events;
 
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
+
+import java.util.Set;
+
 public record EventEnvelope<T>(
     String eventId,
     EntityType entityType,
@@ -23,5 +28,13 @@ public record EventEnvelope<T>(
 
     public static EventEnvelope<Void> heartbeat() {
         return new EventEnvelope<>(null, null, null, OperationType.HEARTBEAT, 0L, null);
+    }
+
+    public static EventEnvelope<PresenceDto> presence(final String eventId, final String userId, final boolean online) {
+        return new EventEnvelope<>(eventId, EntityType.PRESENCE, userId, OperationType.UPSERT, 0L, new PresenceDto(userId, online));
+    }
+
+    public static EventEnvelope<OnlineUsersDto> onlineUsers(final Set<String> userIds) {
+        return new EventEnvelope<>(null, EntityType.ONLINE_USERS, null, OperationType.UPSERT, 0L, new OnlineUsersDto(userIds));
     }
 }

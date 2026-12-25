@@ -3,6 +3,8 @@ package nl.appsource.cardserver.sse;
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameDto;
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import nl.appsource.cardserver.events.EventEnvelope;
@@ -34,6 +36,8 @@ public class SseEventFilterAndSanitizer {
             case BOOM -> filterBoom(envelope, playerId);
             case USER -> sanitizeUser(envelope, playerId);
             case MESSAGE -> filterMessage(envelope, playerId);
+            case PRESENCE -> filterPresence(envelope);
+            case ONLINE_USERS -> filterOnlineUsers(envelope);
             default -> Optional.empty();
         };
     }
@@ -86,6 +90,20 @@ public class SseEventFilterAndSanitizer {
             return Optional.empty();
         }
         if (!AuthorizationPredicates.isRecipient(playerId, message.recipients())) {
+            return Optional.empty();
+        }
+        return Optional.of(envelope);
+    }
+
+    private Optional<EventEnvelope<?>> filterPresence(final EventEnvelope<?> envelope) {
+        if (!(envelope.payload() instanceof PresenceDto)) {
+            return Optional.empty();
+        }
+        return Optional.of(envelope);
+    }
+
+    private Optional<EventEnvelope<?>> filterOnlineUsers(final EventEnvelope<?> envelope) {
+        if (!(envelope.payload() instanceof OnlineUsersDto)) {
             return Optional.empty();
         }
         return Optional.of(envelope);

@@ -29,9 +29,13 @@ class SseStreamApplicationContextTest {
     @Autowired
     private SseSessionStore sseSessionStore;
 
+    @Autowired
+    private PresenceEventPublisher presenceEventPublisher;
+
     @Test
     void contextLoadsAndWiresRedisPlayerIdResolverWithoutWebClientBuilderBean() {
         assertThat(playerIdResolver).isInstanceOf(RedisPlayerIdResolver.class);
         assertThat(sseSessionStore).isInstanceOf(RedisSseSessionStore.class);
+        assertThat(presenceEventPublisher).isInstanceOf(RedisPresenceEventPublisher.class);
     }
 }

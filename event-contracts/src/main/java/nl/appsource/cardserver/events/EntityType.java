@@ -4,5 +4,7 @@ public enum EntityType {
     GAME,
     BOOM,
     USER,
-    MESSAGE
+    MESSAGE,
+    PRESENCE,
+    ONLINE_USERS
 }

@@ -1,5 +1,7 @@
 package nl.appsource.cardserver.sse;
 
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.SseSessionDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import nl.appsource.cardserver.events.EntityType;
@@ -35,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -90,6 +93,7 @@ class SseStreamControllerTest {
         final MockServerHttpResponse response = new MockServerHttpResponse();
         StepVerifier.withVirtualTime(() -> controller.streamEvents("1-0", null, jwt, response))
             .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("p0")))
             .assertNext((final ServerSentEvent<EventEnvelope<?>> sse) -> {
                 assertEquals("resync", sse.event());
                 assertEquals("100-0", sse.id());
@@ -155,6 +159,16 @@ class SseStreamControllerTest {
         assertNull(sse.data().payload());
     }
 
+    private static void assertOnlineUsersEvent(final ServerSentEvent<EventEnvelope<?>> sse, final Set<String> expectedUserIds) {
+        assertEquals("online_users", sse.event());
+        assertNull(sse.id());
+        assertNotNull(sse.data());
+        assertEquals(EntityType.ONLINE_USERS, sse.data().entityType());
+        assertEquals(OperationType.UPSERT, sse.data().operation());
+        final OnlineUsersDto payload = assertInstanceOf(OnlineUsersDto.class, sse.data().payload());
+        assertEquals(expectedUserIds, payload.userIds());
+    }
+
     @Test
     void replaysEventsWhenLastEventIdProvided() {
         final Instant now = Instant.parse("2026-01-01T12:00:00Z");
@@ -183,8 +197,9 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents("150-0", null, jwt, new MockServerHttpResponse()).take(2))
+        StepVerifier.create(controller.streamEvents("150-0", null, jwt, new MockServerHttpResponse()).take(3))
             .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("p0")))
             .assertNext(sse -> {
                 assertEquals("game", sse.event());
                 assertEquals("200-0", sse.id());
@@ -245,8 +260,9 @@ class SseStreamControllerTest {
             .build();
 
         final MockServerHttpResponse response = new MockServerHttpResponse();
-        StepVerifier.create(controller.streamEvents(null, "persisted-session-1", jwt, response).take(2))
+        StepVerifier.create(controller.streamEvents(null, "persisted-session-1", jwt, response).take(3))
             .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("p0")))
             .assertNext(sse -> assertEquals("200-0", sse.id()))
             .verifyComplete();
 
@@ -288,8 +304,9 @@ class SseStreamControllerTest {
             .build();
 
         final MockServerHttpResponse response = new MockServerHttpResponse();
-        StepVerifier.create(controller.streamEvents("150-0", null, jwt, response).take(2))
+        StepVerifier.create(controller.streamEvents("150-0", null, jwt, response).take(3))
             .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("p0")))
             .assertNext(sse -> assertEquals("200-0", sse.id()))
             .verifyComplete();
 
@@ -337,8 +354,9 @@ class SseStreamControllerTest {
             .expiresAt(now.plusSeconds(120))
             .build();
 
-        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(2))
+        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(3))
             .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("cb-user-1")))
             .assertNext(sse -> {
                 assertEquals("message", sse.event());
                 assertEquals("300-0", sse.id());
@@ -370,6 +388,8 @@ class SseStreamControllerTest {
         when(store.recordEvent(any(), any())).thenReturn(Mono.empty());
         when(store.touch(any())).thenReturn(Mono.empty());
         when(store.disconnect(any(), any())).thenReturn(Mono.empty());
+        when(store.findOnlinePlayerIds()).thenReturn(Flux.empty());
+        when(store.findActiveByPlayerId(any())).thenReturn(Flux.empty());
         return store;
     }
 
@@ -461,5 +481,102 @@ class SseStreamControllerTest {
                 assertEquals(nl.appsource.cardserver.contracts.model.SseSessionStatus.DISCONNECTED, dto.status());
             })
             .verifyComplete();
+    }
+
+    @Test
+    void publishesOnlineAndOfflinePresenceAndEmitsInitialOnlineUsersSnapshot() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+
+        final SseSessionStore sessionStore = passthroughSessionStore(fixedClock);
+        when(sessionStore.findOnlinePlayerIds()).thenReturn(Flux.just("friend-1", "p0"));
+        when(sessionStore.findActiveByPlayerId("p0")).thenReturn(Flux.empty());
+
+        final PresenceEventPublisher presencePublisher = mock(PresenceEventPublisher.class);
+        when(presencePublisher.publishPresence(any(), any(Boolean.class))).thenReturn(Mono.empty());
+
+        final EventEnvelope<PresenceDto> livePresence = EventEnvelope.presence("400-0", "friend-2", true);
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseStreamController controller = new SseStreamController(
+            lastId -> Flux.just(livePresence),
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
+            presencePublisher,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("token")
+            .header("alg", "RS256")
+            .subject("p0")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(120))
+            .build();
+
+        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(3))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("friend-1", "p0")))
+            .assertNext(sse -> {
+                assertEquals("presence", sse.event());
+                assertEquals("400-0", sse.id());
+                assertEquals(new PresenceDto("friend-2", true), assertInstanceOf(PresenceDto.class, sse.data().payload()));
+            })
+            .verifyComplete();
+
+        verify(presencePublisher).publishPresence("p0", true);
+        verify(presencePublisher).publishPresence("p0", false);
+    }
+
+    @Test
+    void doesNotPublishOfflinePresenceWhenAnotherActiveSessionRemains() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+
+        final SseSession otherActiveSession = new SseSession(
+            "other-tab-session",
+            "p0",
+            "p0",
+            "pod-2",
+            null,
+            now,
+            now,
+            now.plusSeconds(120),
+            SseSessionStatus.ACTIVE
+        );
+        final SseSessionStore sessionStore = passthroughSessionStore(fixedClock);
+        when(sessionStore.findOnlinePlayerIds()).thenReturn(Flux.just("p0"));
+        when(sessionStore.findActiveByPlayerId("p0")).thenReturn(Flux.just(otherActiveSession));
+
+        final PresenceEventPublisher presencePublisher = mock(PresenceEventPublisher.class);
+        when(presencePublisher.publishPresence(any(), any(Boolean.class))).thenReturn(Mono.empty());
+
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseStreamController controller = new SseStreamController(
+            lastId -> Flux.never(),
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
+            presencePublisher,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("token")
+            .header("alg", "RS256")
+            .subject("p0")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(120))
+            .build();
+
+        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()).take(2))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("p0")))
+            .verifyComplete();
+
+        verify(presencePublisher).publishPresence("p0", true);
+        verify(presencePublisher, never()).publishPresence("p0", false);
     }
 }

@@ -6,6 +6,7 @@ import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,9 +19,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -33,15 +36,18 @@ public class SseStreamController implements SseStreamApi {
     private final JwtClaimExtractor claimExtractor;
     private final PlayerIdResolver playerIdResolver;
     private final SseSessionStore sessionStore;
+    private final PresenceEventPublisher presenceEventPublisher;
     private final SseStreamProperties properties;
     private final Clock clock;
 
+    @Autowired
     public SseStreamController(
         final StreamEventSource eventSource,
         final SseEventFilterAndSanitizer sanitizer,
         final JwtClaimExtractor claimExtractor,
         final PlayerIdResolver playerIdResolver,
         final SseSessionStore sessionStore,
+        final PresenceEventPublisher presenceEventPublisher,
         final SseStreamProperties properties,
         final Clock clock
     ) {
@@ -50,8 +56,21 @@ public class SseStreamController implements SseStreamApi {
         this.claimExtractor = claimExtractor;
         this.playerIdResolver = playerIdResolver;
         this.sessionStore = sessionStore;
+        this.presenceEventPublisher = presenceEventPublisher;
         this.properties = properties;
         this.clock = clock;
+    }
+
+    SseStreamController(
+        final StreamEventSource eventSource,
+        final SseEventFilterAndSanitizer sanitizer,
+        final JwtClaimExtractor claimExtractor,
+        final PlayerIdResolver playerIdResolver,
+        final SseSessionStore sessionStore,
+        final SseStreamProperties properties,
+        final Clock clock
+    ) {
+        this(eventSource, sanitizer, claimExtractor, playerIdResolver, sessionStore, (playerId, online) -> Mono.empty(), properties, clock);
     }
 
     @Override
@@ -100,12 +119,30 @@ public class SseStreamController implements SseStreamApi {
                     .map(this::toSse);
 
                 final ServerSentEvent<EventEnvelope<?>> heartbeatSse = toSse(EventEnvelope.heartbeat());
+                final Mono<ServerSentEvent<EventEnvelope<?>>> initialOnlineUsers = presenceEventPublisher.publishPresence(playerId, true)
+                    .onErrorResume(ex -> {
+                        log.warn("Failed to publish online presence for player {}", playerId, ex);
+                        return Mono.empty();
+                    })
+                    .then(Mono.defer(() -> {
+                        final Flux<String> onlineIds = sessionStore.findOnlinePlayerIds();
+                        return (onlineIds == null ? Flux.<String>empty() : onlineIds)
+                            .collect(Collectors.toCollection(LinkedHashSet::new))
+                            .onErrorReturn(new LinkedHashSet<>())
+                            .map(ids -> {
+                                ids.add(playerId);
+                                return toSse(EventEnvelope.onlineUsers(ids));
+                            });
+                    }));
                 final Flux<ServerSentEvent<EventEnvelope<?>>> heartbeats = Flux.interval(properties.getHeartbeatInterval())
                     .onBackpressureDrop()
                     .concatMap(tick -> sessionStore.touch(session.sessionId()).thenReturn(heartbeatSse));
 
-                final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.merge(domainEvents, heartbeats)
-                    .startWith(heartbeatSse);
+                final Flux<ServerSentEvent<EventEnvelope<?>>> merged = Flux.concat(
+                    Mono.just(heartbeatSse),
+                    initialOnlineUsers,
+                    Flux.merge(domainEvents, heartbeats)
+                );
                 final Flux<ServerSentEvent<EventEnvelope<?>>> bounded = remainingOpt
                     .map(duration -> merged.takeUntilOther(Mono.delay(duration)))
                     .orElse(merged);
@@ -113,10 +150,18 @@ public class SseStreamController implements SseStreamApi {
                 return bounded.doFinally(signalType -> {
                     final Mono<Void> disconnectMono = sessionStore.disconnect(session.sessionId(), playerId);
                     if (disconnectMono != null) {
-                        disconnectMono.subscribe(
-                            unused -> { },
-                            ex -> log.warn("Failed to disconnect SSE session {}", session.sessionId(), ex)
-                        );
+                        disconnectMono
+                            .then(Mono.defer(() -> {
+                                final Flux<SseSession> remaining = sessionStore.findActiveByPlayerId(playerId);
+                                return remaining == null ? Mono.just(false) : remaining.hasElements();
+                            }))
+                            .flatMap(stillOnline -> Boolean.TRUE.equals(stillOnline)
+                                ? Mono.empty()
+                                : presenceEventPublisher.publishPresence(playerId, false))
+                            .subscribe(
+                                unused -> { },
+                                ex -> log.warn("Failed to disconnect SSE session {}", session.sessionId(), ex)
+                            );
                     }
                 });
             });

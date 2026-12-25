@@ -6,6 +6,8 @@ import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.GameEventCommand;
 import nl.appsource.cardserver.contracts.model.GameEventType;
 import nl.appsource.cardserver.contracts.model.GameVariant;
+import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
+import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.PublicUserDto;
 import nl.appsource.cardserver.contracts.model.ScreenOrientation;
 import nl.appsource.cardserver.contracts.model.Suit;
@@ -124,5 +126,17 @@ class DomainContractsSerializationTest {
         assertThrows(IllegalArgumentException.class, () -> ContractUtils.idGen(IdType.GAME, 4));
         assertTrue(ContractUtils.isAiPlayer("2ab5fd69a2796c4740380cd98eb7"));
         assertFalse(ContractUtils.isAiPlayer("human-player"));
+    }
+
+    @Test
+    void presenceAndOnlineUsersDtoRoundTrip() {
+        final PresenceDto presence = new PresenceDto("user-1", true);
+        final String presenceJson = jsonMapper.writeValueAsString(presence);
+        assertEquals(presence, jsonMapper.readValue(presenceJson, PresenceDto.class));
+
+        final OnlineUsersDto onlineUsers = new OnlineUsersDto(Set.of("user-1", "user-2"));
+        final String onlineUsersJson = jsonMapper.writeValueAsString(onlineUsers);
+        assertEquals(onlineUsers, jsonMapper.readValue(onlineUsersJson, OnlineUsersDto.class));
+        assertEquals(Set.of(), new OnlineUsersDto(null).userIds());
     }
 }
