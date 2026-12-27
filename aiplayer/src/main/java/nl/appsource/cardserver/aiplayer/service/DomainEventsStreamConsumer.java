@@ -25,6 +25,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Service
@@ -32,15 +33,24 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DomainEventsStreamConsumer {
 
+    private static final long POLL_ERROR_LOG_INTERVAL_MS = 5_000L;
+
     private final ReactiveStringRedisTemplate redisTemplate;
     private final EventEnvelopeCodec eventEnvelopeCodec;
     private final AiWorker aiWorker;
 
     private final String consumerName = "aiplayer-" + UUID.randomUUID();
+    private final AtomicLong lastPollErrorLogMs = new AtomicLong(0L);
     private volatile Disposable subscription;
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
+        log.info(
+            "Starting DomainEventsStreamConsumer '{}' on stream '{}' (group '{}')",
+            consumerName,
+            RedisStreams.DOMAIN_EVENTS,
+            RedisStreams.AIPLAYER_GROUP
+        );
         this.subscription = ensureConsumerGroup()
             .thenMany(Flux.defer(this::pollLoop))
             .subscribe(
@@ -52,8 +62,19 @@ public class DomainEventsStreamConsumer {
     private Mono<String> ensureConsumerGroup() {
         return redisTemplate.opsForStream()
             .createGroup(RedisStreams.DOMAIN_EVENTS, ReadOffset.latest(), RedisStreams.AIPLAYER_GROUP)
+            .doOnSuccess(res -> log.info(
+                "Created consumer group '{}' on stream '{}' (result={})",
+                RedisStreams.AIPLAYER_GROUP,
+                RedisStreams.DOMAIN_EVENTS,
+                res
+            ))
             .onErrorResume(err -> {
-                log.debug("Consumer group {} already exists: {}", RedisStreams.AIPLAYER_GROUP, err.getMessage());
+                log.info(
+                    "Consumer group '{}' on stream '{}' not created (may already exist or stream not yet created): {}",
+                    RedisStreams.AIPLAYER_GROUP,
+                    RedisStreams.DOMAIN_EVENTS,
+                    err.getMessage()
+                );
                 return Mono.just("OK");
             });
     }
@@ -70,13 +91,35 @@ public class DomainEventsStreamConsumer {
                 .read(consumer, readOptions, offset)
                 .flatMap(record -> {
                     final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
+                    log.info(
+                        "Received record from stream '{}': recordId={}",
+                        RedisStreams.DOMAIN_EVENTS,
+                        mapRecord.getId()
+                    );
                     Mono<Void> action = Mono.empty();
                     try {
                         final EventEnvelope<?> envelope = eventEnvelopeCodec.fromStreamRecord(mapRecord);
+                        log.info(
+                            "Decoded EventEnvelope from record {}: eventId={}, entityType={}, entityId={}, operation={}, version={}",
+                            mapRecord.getId(),
+                            envelope.eventId(),
+                            envelope.entityType(),
+                            envelope.entityId(),
+                            envelope.operation(),
+                            envelope.version()
+                        );
                         if (envelope.entityType() == EntityType.GAME
                             && envelope.operation() == OperationType.UPSERT
                             && envelope.payload() instanceof GameDto gameDto) {
                             action = aiWorker.handleGameUpdate(gameDto);
+                        } else {
+                            log.info(
+                                "Ignoring domain event from record {}: entityType={}, entityId={}, operation={}",
+                                mapRecord.getId(),
+                                envelope.entityType(),
+                                envelope.entityId(),
+                                envelope.operation()
+                            );
                         }
                     } catch (final RuntimeException ex) {
                         log.error("Failed to process domain event {}", mapRecord.getId(), ex);
@@ -87,11 +130,27 @@ public class DomainEventsStreamConsumer {
                             return Mono.empty();
                         })
                         .then(redisTemplate.opsForStream()
-                            .acknowledge(RedisStreams.DOMAIN_EVENTS, RedisStreams.AIPLAYER_GROUP, mapRecord.getId()))
+                            .acknowledge(RedisStreams.DOMAIN_EVENTS, RedisStreams.AIPLAYER_GROUP, mapRecord.getId())
+                            .doOnSuccess(ackCount -> log.info(
+                                "Acknowledged record {} on stream '{}' (group '{}', ackCount={})",
+                                mapRecord.getId(),
+                                RedisStreams.DOMAIN_EVENTS,
+                                RedisStreams.AIPLAYER_GROUP,
+                                ackCount
+                            )))
                         .then();
                 })
                 .onErrorResume(err -> {
-                    log.debug("Stream poll error (will retry): {}", err.getMessage());
+                    final long now = System.currentTimeMillis();
+                    final long prev = lastPollErrorLogMs.get();
+                    if (now - prev >= POLL_ERROR_LOG_INTERVAL_MS && lastPollErrorLogMs.compareAndSet(prev, now)) {
+                        log.info(
+                            "Stream poll error on '{}' (group '{}', will retry): {}",
+                            RedisStreams.DOMAIN_EVENTS,
+                            RedisStreams.AIPLAYER_GROUP,
+                            err.getMessage()
+                        );
+                    }
                     return Mono.empty();
                 }));
     }

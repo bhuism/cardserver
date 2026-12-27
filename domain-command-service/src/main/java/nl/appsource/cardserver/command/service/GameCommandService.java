@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.command.service;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.CreateGameRequest;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+@Slf4j
 @Service
 public class GameCommandService {
 
@@ -72,6 +74,7 @@ public class GameCommandService {
                 RANDOM.nextInt(4)
             )))
             .flatMap(gameRepository::save)
+            .doOnSuccess(saved -> log.info("Created game {} by player {} with players {}", saved.getId(), playerId, saved.getPlayers()))
             .map(GameDocumentMapper::toDto);
     }
 
@@ -82,15 +85,36 @@ public class GameCommandService {
                 if (!AuthorizationPredicates.isCreator(playerId, game.getCreator())) {
                     return Mono.error(new ForbiddenException("Only the game creator can delete this game"));
                 }
-                return gameRepository.deleteById(gameId);
+                return gameRepository.deleteById(gameId)
+                    .doOnSuccess(unused -> log.info("Deleted game {} by player {}", gameId, playerId));
             });
     }
 
     public Mono<Void> submitGameEvent(final String playerId, final String gameId, final GameEventCommand request) {
+        log.info(
+            "Received game event command: gameId={}, playerId={}, eventType={}, card={}, say={}, uuid={}, executionTime={}",
+            gameId,
+            playerId,
+            request.eventType(),
+            request.card(),
+            request.say(),
+            request.uuid(),
+            request.executionTime()
+        );
         return gameRepository.findById(gameId)
-            .switchIfEmpty(Mono.error(new NotFoundException("Game not found: " + gameId)))
+            .switchIfEmpty(Mono.defer(() -> {
+                log.info("Rejecting game event command: game {} not found (playerId={})", gameId, playerId);
+                return Mono.error(new NotFoundException("Game not found: " + gameId));
+            }))
             .flatMap(game -> {
                 if (!AuthorizationPredicates.isPlayerInGame(playerId, game.getPlayers(), game.getCreator())) {
+                    log.info(
+                        "Rejecting game event command: player {} is not part of game {} (players={}, creator={})",
+                        playerId,
+                        gameId,
+                        game.getPlayers(),
+                        game.getCreator()
+                    );
                     return Mono.error(new ForbiddenException("Player is not part of game: " + gameId));
                 }
                 final GameEventCommand sanitized = new GameEventCommand(

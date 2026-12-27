@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.sse;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.EventEnvelopeCodec;
 import org.springframework.data.domain.Range;
@@ -15,6 +16,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.concurrent.atomic.AtomicReference;
 
+@Slf4j
 @Service
 public class RedisStreamTailer implements StreamEventSource {
 
@@ -34,6 +36,7 @@ public class RedisStreamTailer implements StreamEventSource {
 
     @Override
     public Flux<EventEnvelope<?>> streamEvents(final String lastEventId) {
+        log.info("Starting RedisStreamTailer on stream '{}' from lastEventId={}", properties.getStreamKey(), lastEventId);
         if (lastEventId == null || lastEventId.isBlank()) {
             return resolveLatestStreamId()
                 .flatMapMany(this::tailFromOffset);
@@ -70,6 +73,7 @@ public class RedisStreamTailer implements StreamEventSource {
 
     @SuppressWarnings("unchecked")
     private Flux<EventEnvelope<?>> tailFromOffset(final String initialOffset) {
+        log.info("Tailing Redis stream '{}' from offset {}", properties.getStreamKey(), initialOffset);
         final AtomicReference<String> cursor = new AtomicReference<>(initialOffset);
         return Flux.interval(java.time.Duration.ZERO, properties.getPollInterval())
             .onBackpressureDrop()
@@ -86,7 +90,17 @@ public class RedisStreamTailer implements StreamEventSource {
                     .map(record -> {
                         final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
                         cursor.set(mapRecord.getId().getValue());
-                        return envelopeCodec.fromStreamRecord(mapRecord);
+                        final EventEnvelope<?> envelope = envelopeCodec.fromStreamRecord(mapRecord);
+                        log.info(
+                            "Received record from stream '{}': recordId={}, eventId={}, entityType={}, entityId={}, operation={}",
+                            properties.getStreamKey(),
+                            mapRecord.getId(),
+                            envelope.eventId(),
+                            envelope.entityType(),
+                            envelope.entityId(),
+                            envelope.operation()
+                        );
+                        return envelope;
                     });
             });
     }

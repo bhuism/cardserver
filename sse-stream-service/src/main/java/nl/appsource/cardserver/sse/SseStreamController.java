@@ -116,6 +116,15 @@ public class SseStreamController implements SseStreamApi {
                     .onBackpressureBuffer(properties.getBackpressureBufferSize(), BufferOverflowStrategy.DROP_OLDEST)
                     .concatMap(envelope -> sessionStore.recordEvent(session.sessionId(), envelope.eventId())
                         .thenReturn(envelope))
+                    .doOnNext(envelope -> log.info(
+                        "Sending SSE event to player {} (session {}): eventId={}, entityType={}, entityId={}, operation={}",
+                        playerId,
+                        session.sessionId(),
+                        envelope.eventId(),
+                        envelope.entityType(),
+                        envelope.entityId(),
+                        envelope.operation()
+                    ))
                     .map(this::toSse);
 
                 final ServerSentEvent<EventEnvelope<?>> heartbeatSse = toSse(EventEnvelope.heartbeat());
@@ -148,6 +157,7 @@ public class SseStreamController implements SseStreamApi {
                     .orElse(merged);
 
                 return bounded.doFinally(signalType -> {
+                    log.info("SSE stream closed for player {} (session {}, signal={})", playerId, session.sessionId(), signalType);
                     final Mono<Void> disconnectMono = sessionStore.disconnect(session.sessionId(), playerId);
                     if (disconnectMono != null) {
                         disconnectMono

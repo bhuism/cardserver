@@ -34,54 +34,68 @@ public record GameEngineRwImpl(String userId, Game game, GameEngine gameEngine, 
     @Override
     public Mono<Game> playCard(final Card card) {
         final int playerNum = this.game.getPlayers().indexOf(userId);
+        log.info("playCard called: gameId={}, userId={}, playerNum={}, card={}", game.getId(), userId, playerNum, card);
 
         if (gameEngine.isCompleted()) {
+            log.info("playCard rejected: game {} already completed (userId={}, card={})", game.getId(), userId, card);
             return userMessenger.sendUserMessage("Game allready completed").then(Mono.empty());
         }
         if (Boolean.TRUE.equals(game.getLastTrickOpen())) {
+            log.info("playCard rejected: game {} has lastTrickOpen=true (userId={}, card={})", game.getId(), userId, card);
             return userMessenger.sendUserMessage("Open trick, close trick first").then(Mono.empty());
         }
         final int cardOwner = gameEngine.whoHasCard(card);
         if (playerNum != cardOwner) {
+            log.info("playCard rejected: game {} player {} (num={}) does not own card {} (owner={})", game.getId(), userId, playerNum, card, cardOwner);
             return userMessenger.sendUserMessage("Player does not have card " + card).then(Mono.empty());
         }
         if (game.getTurns().stream().anyMatch(c -> c == card)) {
+            log.info("playCard rejected: game {} card {} already played (userId={})", game.getId(), card, userId);
             return userMessenger.sendUserMessage("Card " + card + " allready played").then(Mono.empty());
         }
         final int gotTurn = gameEngine.calcWhoHasTurn();
         if (gotTurn != playerNum) {
+            log.info("playCard rejected: game {} not player {} (num={}) turn, expected player {} (num={})", game.getId(), userId, playerNum, game.getPlayers().get(gotTurn), gotTurn);
             return userMessenger.sendUserMessage("It's player " + game.getPlayers().get(gotTurn) + " turn").then(Mono.empty());
         }
 
         game.getTurns().add(card);
         game.setLastTrickOpen(false);
+        log.info("playCard accepted: gameId={}, userId={}, card={}, turnsCount={}", game.getId(), userId, card, game.getTurns().size());
         return Mono.just(game);
     }
 
     @Override
     public Mono<Game> say(final Boolean say) {
+        log.info("say called: gameId={}, userId={}, say={}", game.getId(), userId, say);
         if (gameEngine.isCompleted()) {
+            log.info("say rejected: game {} already completed (userId={})", game.getId(), userId);
             return userMessenger.sendUserMessage("Game allready completed").then(Mono.empty());
         }
         if (Boolean.TRUE.equals(game.getLastTrickOpen())) {
+            log.info("say rejected: game {} has lastTrickOpen=true (userId={})", game.getId(), userId);
             return userMessenger.sendUserMessage("Open trick, close trick first").then(Mono.empty());
         }
         if (game.getSay() == null) {
             game.setSay(new HashMap<>());
         }
         if (gameEngine.isErGegaan()) {
+            log.info("say rejected: game {} already has a bidder (userId={})", game.getId(), userId);
             return userMessenger.sendUserMessage("Er is al iemand gegaan").then(Mono.empty());
         }
         final int playerNum = this.game.getPlayers().indexOf(userId);
         if (game.getSay().containsKey(playerNum)) {
+            log.info("say rejected: game {} player {} (num={}) already bid", game.getId(), userId, playerNum);
             return userMessenger.sendUserMessage("Je hebt al gezegd").then(Mono.empty());
         }
         final int whoSay = gameEngine.calcWhoSay();
         if (whoSay != playerNum) {
+            log.info("say rejected: game {} not player {} (num={}) turn to say, expected player {} (num={})", game.getId(), userId, playerNum, game.getPlayers().get(whoSay), whoSay);
             return userMessenger.sendUserMessage("It's player " + game.getPlayers().get(whoSay) + " turn").then(Mono.empty());
         }
 
         game.getSay().put(playerNum, say);
+        log.info("say accepted: gameId={}, userId={}, playerNum={}, say={}", game.getId(), userId, playerNum, say);
         return rotateTrump().then(Mono.just(game));
     }
 

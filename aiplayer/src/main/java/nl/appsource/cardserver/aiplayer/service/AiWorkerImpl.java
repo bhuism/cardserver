@@ -28,7 +28,26 @@ public class AiWorkerImpl implements AiWorker {
 
     @Override
     public Mono<Void> handleGameUpdate(final GameDto gameDto) {
-        if (gameDto == null || gameDto.completed() || gameDto.lastTrickOpen()) {
+        if (gameDto == null) {
+            log.info("AI skipping null GameDto");
+            return Mono.empty();
+        }
+        log.info(
+            "AI handling game update: gameId={}, version={}, completed={}, lastTrickOpen={}, turns={}, say={}",
+            gameDto.id(),
+            gameDto.version(),
+            gameDto.completed(),
+            gameDto.lastTrickOpen(),
+            gameDto.turns() != null ? gameDto.turns().size() : 0,
+            gameDto.say()
+        );
+        if (gameDto.completed() || gameDto.lastTrickOpen()) {
+            log.info(
+                "AI skipping game {}: completed={}, lastTrickOpen={}",
+                gameDto.id(),
+                gameDto.completed(),
+                gameDto.lastTrickOpen()
+            );
             return Mono.empty();
         }
 
@@ -37,6 +56,13 @@ public class AiWorkerImpl implements AiWorker {
             final String aiPlayerId = gameEngine.getGame().getPlayers().get(gameEngine.calcWhoSay());
             final boolean bid = new AiPlayer(gameEngine).decideBid(aiPlayerId);
             final long executionTime = System.currentTimeMillis() + 1000L + ThreadLocalRandom.current().nextLong(1000L);
+            log.info(
+                "AI decided bid for game {}: aiPlayerId={}, bid={}, executionTime={}",
+                gameDto.id(),
+                aiPlayerId,
+                bid,
+                executionTime
+            );
             final GameEventCommand command = new GameEventCommand(
                 UUID.randomUUID(),
                 gameDto.id(),
@@ -56,6 +82,13 @@ public class AiWorkerImpl implements AiWorker {
             final long fullTrickExtra = gameEngine.isFullTrick() ? 2000L : 0L;
             final long executionTime = System.currentTimeMillis() + firstCardExtra + fullTrickExtra + 1000L
                 + ThreadLocalRandom.current().nextLong(1000L);
+            log.info(
+                "AI decided card for game {}: aiPlayerId={}, card={}, executionTime={}",
+                gameDto.id(),
+                aiPlayerId,
+                card,
+                executionTime
+            );
             final GameEventCommand command = new GameEventCommand(
                 UUID.randomUUID(),
                 gameDto.id(),
@@ -68,13 +101,46 @@ public class AiWorkerImpl implements AiWorker {
             return publishCommand(command);
         }
 
+        log.info(
+            "AI taking no action for game {}: isAiSay=false, isAiTurn=false, whoSay={}, whoHasTurn={}",
+            gameDto.id(),
+            gameEngine.calcWhoSay(),
+            gameEngine.calcWhoHasTurn()
+        );
         return Mono.empty();
     }
 
     private Mono<Void> publishCommand(final GameEventCommand command) {
+        log.info(
+            "AI sending GameEventCommand to stream '{}': uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}",
+            RedisStreams.GAME_EVENTS,
+            command.uuid(),
+            command.gameId(),
+            command.userId(),
+            command.eventType(),
+            command.card(),
+            command.say(),
+            command.executionTime()
+        );
         final Map<String, String> fields = gameEventCommandCodec.toStreamFields(command);
         return redisTemplate.opsForStream()
             .add(StreamRecords.string(fields).withStreamKey(RedisStreams.GAME_EVENTS))
+            .doOnSuccess(recordId -> log.info(
+                "AI sent GameEventCommand to stream '{}': recordId={}, uuid={}, gameId={}, eventType={}",
+                RedisStreams.GAME_EVENTS,
+                recordId,
+                command.uuid(),
+                command.gameId(),
+                command.eventType()
+            ))
+            .doOnError(err -> log.error(
+                "AI failed to send GameEventCommand to stream '{}': uuid={}, gameId={}, eventType={}",
+                RedisStreams.GAME_EVENTS,
+                command.uuid(),
+                command.gameId(),
+                command.eventType(),
+                err
+            ))
             .then();
     }
 }

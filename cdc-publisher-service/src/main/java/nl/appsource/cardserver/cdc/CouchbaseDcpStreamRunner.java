@@ -48,18 +48,39 @@ public class CouchbaseDcpStreamRunner {
         client.listener(new DatabaseChangeListener() {
             @Override
             public void onMutation(final Mutation mutation) {
+                log.info(
+                    "Received DCP mutation: key={}, cas={}, bytes={}",
+                    mutation.getKey(),
+                    mutation.getCas(),
+                    mutation.getContent() != null ? mutation.getContent().length : 0
+                );
                 documentMapper.mapMutation(mutation.getKey(), mutation.getCas(), mutation.getContent())
-                    .ifPresent(envelope -> eventPublisher.publish(envelope)
-                        .doOnError(err -> log.error("Failed to publish DCP mutation for {}", mutation.getKey(), err))
-                        .subscribe());
+                    .ifPresentOrElse(
+                        envelope -> eventPublisher.publish(envelope)
+                            .doOnError(err -> log.error("Failed to publish DCP mutation for {}", mutation.getKey(), err))
+                            .subscribe(),
+                        () -> log.info(
+                            "Skipped DCP mutation (not mapped to domain event): key={}, cas={}",
+                            mutation.getKey(),
+                            mutation.getCas()
+                        )
+                    );
             }
 
             @Override
             public void onDeletion(final Deletion deletion) {
+                log.info("Received DCP deletion: key={}, cas={}", deletion.getKey(), deletion.getCas());
                 documentMapper.mapDeletion(deletion.getKey(), deletion.getCas())
-                    .ifPresent(envelope -> eventPublisher.publish(envelope)
-                        .doOnError(err -> log.error("Failed to publish DCP deletion for {}", deletion.getKey(), err))
-                        .subscribe());
+                    .ifPresentOrElse(
+                        envelope -> eventPublisher.publish(envelope)
+                            .doOnError(err -> log.error("Failed to publish DCP deletion for {}", deletion.getKey(), err))
+                            .subscribe(),
+                        () -> log.info(
+                            "Skipped DCP deletion (not mapped to domain event): key={}, cas={}",
+                            deletion.getKey(),
+                            deletion.getCas()
+                        )
+                    );
             }
 
             @Override
@@ -75,6 +96,7 @@ public class CouchbaseDcpStreamRunner {
         log.info("Started Couchbase DCP streaming for bucket '{}' -> Redis Stream '{}'", properties.getBucket(), properties.getStreamKey());
 
         if (properties.isEmitResyncOnStartup()) {
+            log.info("Emitting startup RESYNC event to stream '{}'", properties.getStreamKey());
             eventPublisher.publish(EventEnvelope.resync(UUID.randomUUID().toString(), "cdc-startup"))
                 .doOnError(err -> log.warn("Failed to publish startup RESYNC event", err))
                 .subscribe();

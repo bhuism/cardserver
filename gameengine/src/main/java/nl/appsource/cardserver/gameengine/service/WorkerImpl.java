@@ -113,6 +113,15 @@ public class WorkerImpl implements Worker {
             }
         }
         if (eventToExecute != null) {
+            log.info(
+                "Dequeued due GameEventCommand for execution: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}",
+                eventToExecute.uuid(),
+                eventToExecute.gameId(),
+                eventToExecute.userId(),
+                eventToExecute.eventType(),
+                eventToExecute.card(),
+                eventToExecute.say()
+            );
             executeSynchronious(eventToExecute)
                 .doOnError(t -> log.error("Error executing scheduled event {}", eventToExecute.uuid(), t))
                 .onErrorComplete()
@@ -121,6 +130,15 @@ public class WorkerImpl implements Worker {
     }
 
     public Mono<Void> executeSynchronious(final GameEventCommand gameEvent) {
+        log.info(
+            "Executing GameEventCommand: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}",
+            gameEvent.uuid(),
+            gameEvent.gameId(),
+            gameEvent.userId(),
+            gameEvent.eventType(),
+            gameEvent.card(),
+            gameEvent.say()
+        );
         return Mono.just(gameEvent.gameId())
             .flatMap(id -> gameRepository.lock(id, Duration.ofMillis(500), Game.class))
             .retryWhen(Retry.backoff(5, Duration.ofMillis(100))
@@ -130,11 +148,25 @@ public class WorkerImpl implements Worker {
                 e -> {
                     final Game game = e.getKey();
                     final long cas = e.getValue();
+                    log.info("Acquired lock for game {} (cas={}) for event {}", game.getId(), cas, gameEvent.uuid());
                     return Mono.just(game)
-                        .filter(g -> gameEvent.userId() == null
-                            || ContractUtils.isAiPlayer(gameEvent.userId())
-                            || gameEvent.userId().equals(g.getCreator())
-                            || g.getPlayers().contains(gameEvent.userId()))
+                        .filter(g -> {
+                            final boolean authorized = gameEvent.userId() == null
+                                || ContractUtils.isAiPlayer(gameEvent.userId())
+                                || gameEvent.userId().equals(g.getCreator())
+                                || g.getPlayers().contains(gameEvent.userId());
+                            if (!authorized) {
+                                log.info(
+                                    "Skipping event {} for game {}: userId={} not authorized (creator={}, players={})",
+                                    gameEvent.uuid(),
+                                    g.getId(),
+                                    gameEvent.userId(),
+                                    g.getCreator(),
+                                    g.getPlayers()
+                                );
+                            }
+                            return authorized;
+                        })
                         .map(g -> {
                             final GameEngineRwImpl.UserMessenger userMessenger = new GameEngineRwImpl.UserMessenger() {
                                 @Override
@@ -149,7 +181,13 @@ public class WorkerImpl implements Worker {
                             };
                             return new GameEngineRwImpl(gameEvent.userId(), game, userMessenger);
                         })
-                        .filter(gameEngine -> !gameEngine.gameEngine().isCompleted())
+                        .filter(gameEngine -> {
+                            if (gameEngine.gameEngine().isCompleted()) {
+                                log.info("Skipping event {} for game {}: game is already completed", gameEvent.uuid(), game.getId());
+                                return false;
+                            }
+                            return true;
+                        })
                         .flatMap(gameEngineRw -> switch (gameEvent.eventType()) {
                             case OPEN_LAST_TRICK -> gameEngineRw.openLastTrick();
                             case CLOSE_LAST_TRICK -> gameEngineRw.closeLastTrick();
@@ -160,6 +198,13 @@ public class WorkerImpl implements Worker {
                             default -> Mono.empty();
                         })
                         .flatMap(updatedGame -> gameRepository.updateLocked(updatedGame.getId(), updatedGame, cas)
+                            .doOnSuccess(unused -> log.info(
+                                "Saved updated game {} to Couchbase after event {} (turns={}, say={})",
+                                updatedGame.getId(),
+                                gameEvent.uuid(),
+                                updatedGame.getTurns() != null ? updatedGame.getTurns().size() : 0,
+                                updatedGame.getSay()
+                            ))
                             .thenReturn(updatedGame))
                         .flatMap(updatedGame -> {
                             if (updatedGame.getBoomId() != null) {
@@ -168,7 +213,13 @@ public class WorkerImpl implements Worker {
                                     .thenReturn(updatedGame);
                             }
                             return Mono.just(updatedGame);
-                        });
+                        })
+                        .switchIfEmpty(Mono.fromRunnable(() -> log.info(
+                            "No game state update saved for event {} (gameId={}, eventType={})",
+                            gameEvent.uuid(),
+                            game.getId(),
+                            gameEvent.eventType()
+                        )));
                 },
                 e -> Mono.empty(),
                 (e, err) -> {
@@ -196,6 +247,17 @@ public class WorkerImpl implements Worker {
             log.error("Refusing to schedule invalid game event: {}", gameEvent);
             return;
         }
+        log.info(
+            "Scheduled GameEventCommand: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}, delayMs={}",
+            gameEvent.uuid(),
+            gameEvent.gameId(),
+            gameEvent.userId(),
+            gameEvent.eventType(),
+            gameEvent.card(),
+            gameEvent.say(),
+            gameEvent.executionTime(),
+            gameEvent.executionTime() - currentTimeMillis()
+        );
         synchronized (eventQueue) {
             eventQueue.add(gameEvent);
         }
@@ -243,8 +305,24 @@ public class WorkerImpl implements Worker {
             dto
         );
         final Map<String, String> fields = eventEnvelopeCodec.toStreamFields(envelope);
+        log.info(
+            "Sending UserMessage to stream '{}': messageId={}, senderId={}, recipients={}, text={}",
+            RedisStreams.DOMAIN_EVENTS,
+            messageId,
+            senderId,
+            recipients,
+            text
+        );
         return redisTemplate.opsForStream()
             .add(StreamRecords.string(fields).withStreamKey(RedisStreams.DOMAIN_EVENTS))
+            .doOnSuccess(recordId -> log.info(
+                "Sent UserMessage to stream '{}': recordId={}, messageId={}, senderId={}, recipients={}",
+                RedisStreams.DOMAIN_EVENTS,
+                recordId,
+                messageId,
+                senderId,
+                recipients
+            ))
             .then();
     }
 }

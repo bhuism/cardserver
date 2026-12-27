@@ -34,10 +34,23 @@ public class RedisPresenceEventPublisher implements PresenceEventPublisher {
         if (playerId == null || playerId.isBlank()) {
             return Mono.empty();
         }
+        log.info(
+            "Sending PRESENCE event to stream '{}': playerId={}, online={}",
+            properties.getStreamKey(),
+            playerId,
+            online
+        );
         final EventEnvelope<PresenceDto> envelope = EventEnvelope.presence(null, playerId, online);
         final Map<String, String> fields = envelopeCodec.toStreamFields(envelope);
         return redisTemplate.opsForStream()
             .add(StreamRecords.string(fields).withStreamKey(properties.getStreamKey()))
+            .doOnSuccess(recordId -> log.info(
+                "Sent PRESENCE event to stream '{}': recordId={}, playerId={}, online={}",
+                properties.getStreamKey(),
+                recordId,
+                playerId,
+                online
+            ))
             .then()
             .onErrorResume(ex -> {
                 log.warn("Failed to publish presence event for player {} (online={})", playerId, online, ex);

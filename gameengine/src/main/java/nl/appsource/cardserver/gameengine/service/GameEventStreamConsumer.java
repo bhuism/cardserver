@@ -22,6 +22,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Service
@@ -29,15 +30,24 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GameEventStreamConsumer {
 
+    private static final long POLL_ERROR_LOG_INTERVAL_MS = 5_000L;
+
     private final ReactiveStringRedisTemplate redisTemplate;
     private final GameEventCommandCodec commandCodec;
     private final Worker worker;
 
     private final String consumerName = "gameengine-" + UUID.randomUUID();
+    private final AtomicLong lastPollErrorLogMs = new AtomicLong(0L);
     private volatile Disposable subscription;
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
+        log.info(
+            "Starting GameEventStreamConsumer '{}' on stream '{}' (group '{}')",
+            consumerName,
+            RedisStreams.GAME_EVENTS,
+            RedisStreams.GAMEENGINE_GROUP
+        );
         this.subscription = ensureConsumerGroup()
             .thenMany(Flux.defer(this::pollLoop))
             .subscribe(
@@ -49,8 +59,19 @@ public class GameEventStreamConsumer {
     private Mono<String> ensureConsumerGroup() {
         return redisTemplate.opsForStream()
             .createGroup(RedisStreams.GAME_EVENTS, ReadOffset.latest(), RedisStreams.GAMEENGINE_GROUP)
+            .doOnSuccess(res -> log.info(
+                "Created consumer group '{}' on stream '{}' (result={})",
+                RedisStreams.GAMEENGINE_GROUP,
+                RedisStreams.GAME_EVENTS,
+                res
+            ))
             .onErrorResume(err -> {
-                log.debug("Consumer group {} already exists or stream not yet created: {}", RedisStreams.GAMEENGINE_GROUP, err.getMessage());
+                log.info(
+                    "Consumer group '{}' on stream '{}' not created (may already exist or stream not yet created): {}",
+                    RedisStreams.GAMEENGINE_GROUP,
+                    RedisStreams.GAME_EVENTS,
+                    err.getMessage()
+                );
                 return Mono.just("OK");
             });
     }
@@ -67,18 +88,51 @@ public class GameEventStreamConsumer {
                 .read(consumer, readOptions, offset)
                 .flatMap(record -> {
                     final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
+                    log.info(
+                        "Received record from stream '{}': recordId={}, fields={}",
+                        RedisStreams.GAME_EVENTS,
+                        mapRecord.getId(),
+                        mapRecord.getValue()
+                    );
                     try {
                         final GameEventCommand command = commandCodec.fromStreamRecord(mapRecord);
+                        log.info(
+                            "Decoded GameEventCommand from record {}: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}",
+                            mapRecord.getId(),
+                            command.uuid(),
+                            command.gameId(),
+                            command.userId(),
+                            command.eventType(),
+                            command.card(),
+                            command.say(),
+                            command.executionTime()
+                        );
                         worker.scheduleGameEvent(command);
                     } catch (final RuntimeException ex) {
                         log.error("Failed to decode GameEventCommand {}", mapRecord.getId(), ex);
                     }
                     return redisTemplate.opsForStream()
                         .acknowledge(RedisStreams.GAME_EVENTS, RedisStreams.GAMEENGINE_GROUP, mapRecord.getId())
+                        .doOnSuccess(ackCount -> log.info(
+                            "Acknowledged record {} on stream '{}' (group '{}', ackCount={})",
+                            mapRecord.getId(),
+                            RedisStreams.GAME_EVENTS,
+                            RedisStreams.GAMEENGINE_GROUP,
+                            ackCount
+                        ))
                         .then();
                 })
                 .onErrorResume(err -> {
-                    log.debug("Stream poll error (will retry): {}", err.getMessage());
+                    final long now = System.currentTimeMillis();
+                    final long prev = lastPollErrorLogMs.get();
+                    if (now - prev >= POLL_ERROR_LOG_INTERVAL_MS && lastPollErrorLogMs.compareAndSet(prev, now)) {
+                        log.info(
+                            "Stream poll error on '{}' (group '{}', will retry): {}",
+                            RedisStreams.GAME_EVENTS,
+                            RedisStreams.GAMEENGINE_GROUP,
+                            err.getMessage()
+                        );
+                    }
                     return Mono.empty();
                 }));
     }

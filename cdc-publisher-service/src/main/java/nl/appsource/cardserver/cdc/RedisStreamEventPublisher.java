@@ -38,6 +38,15 @@ public class RedisStreamEventPublisher {
     }
 
     public Mono<RecordId> publish(final EventEnvelope<?> envelope) {
+        log.info(
+            "Sending EventEnvelope to stream '{}': eventId={}, entityType={}, entityId={}, operation={}, version={}",
+            properties.getStreamKey(),
+            envelope.eventId(),
+            envelope.entityType(),
+            envelope.entityId(),
+            envelope.operation(),
+            envelope.version()
+        );
         final Map<String, String> stringFields = envelopeCodec.toStreamFields(envelope);
         final Map<ByteBuffer, ByteBuffer> byteFields = new LinkedHashMap<>();
         for (final Map.Entry<String, String> entry : stringFields.entrySet()) {
@@ -59,7 +68,23 @@ public class RedisStreamEventPublisher {
             connection -> cacheUserSubjectIfPresent(connection, envelope)
                 .then(connection.streamCommands().xAdd(record, options)),
             connection -> Mono.fromRunnable(connection::close)
-        );
+        ).doOnSuccess(recordId -> log.info(
+            "Sent EventEnvelope to stream '{}': recordId={}, eventId={}, entityType={}, entityId={}, operation={}",
+            properties.getStreamKey(),
+            recordId,
+            envelope.eventId(),
+            envelope.entityType(),
+            envelope.entityId(),
+            envelope.operation()
+        )).doOnError(err -> log.error(
+            "Failed to send EventEnvelope to stream '{}': eventId={}, entityType={}, entityId={}, operation={}",
+            properties.getStreamKey(),
+            envelope.eventId(),
+            envelope.entityType(),
+            envelope.entityId(),
+            envelope.operation(),
+            err
+        ));
     }
 
     private Mono<Void> cacheUserSubjectIfPresent(

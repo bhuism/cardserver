@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.command.service;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.CreateInviteRequest;
 import nl.appsource.cardserver.contracts.model.UpdatePreferencesRequest;
 import nl.appsource.cardserver.contracts.model.UserDto;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Optional;
 
+@Slf4j
 @Service
 public class UserCommandService {
 
@@ -140,6 +142,7 @@ public class UserCommandService {
     }
 
     public Mono<Void> sendMessage(final String playerId, final UserMessageDto message) {
+        log.info("Received user message command from player {} to recipients {}", playerId, message.recipients());
         final UserMessageDto outbound = new UserMessageDto(playerId, message.recipients(), message.message());
         return streamPublisher.publishUserMessage(outbound).then();
     }
