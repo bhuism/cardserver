@@ -56,7 +56,7 @@ jobs:
 
       - name: Build image
         run: |
-          mvn -B -ntp -T 1C clean install spring-boot:build-image -pl "${IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:latest-${{ matrix.arch }}'
+          mvn -B -ntp -T 1C clean install spring-boot:build-image -pl "${IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:${{ github.sha }}-${{ matrix.arch }}'
 
       - name: Code quality
         if: matrix.arch == 'amd64'
@@ -67,7 +67,7 @@ jobs:
         if: success() && github.event_name != 'pull_request'
         run: |
           for module in $IMAGE_MODULES; do
-            docker push ghcr.io/${{ github.repository }}/$module:latest-${{ matrix.arch }}
+            docker push ghcr.io/${{ github.repository }}/$module:${{ github.sha }}-${{ matrix.arch }}
           done
   manifest:
     name: Push Multi-Arch Manifest
@@ -91,9 +91,11 @@ jobs:
       - name: Push Multi-Arch Manifests
         run: |
           for module in $IMAGE_MODULES; do
-            docker buildx imagetools create -t ghcr.io/${{ github.repository }}/$module:latest \
-              ghcr.io/${{ github.repository }}/$module:latest-amd64 \
-              ghcr.io/${{ github.repository }}/$module:latest-arm64
+            docker buildx imagetools create \
+              -t ghcr.io/${{ github.repository }}/$module:latest \
+              -t ghcr.io/${{ github.repository }}/$module:${{ github.sha }} \
+              ghcr.io/${{ github.repository }}/$module:${{ github.sha }}-amd64 \
+              ghcr.io/${{ github.repository }}/$module:${{ github.sha }}-arm64
           done
 
   rollout-restart:
