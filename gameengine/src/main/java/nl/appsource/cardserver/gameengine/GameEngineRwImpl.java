@@ -3,9 +3,9 @@ package nl.appsource.cardserver.gameengine;
 import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.Suit;
-import nl.appsource.cardserver.documents.engine.GameEngine;
-import nl.appsource.cardserver.documents.engine.GameEngineImpl;
 import nl.appsource.cardserver.documents.entity.Game;
+import nl.appsource.cardserver.rules.GameEngine;
+import nl.appsource.cardserver.rules.GameEngineImpl;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
@@ -28,7 +28,7 @@ public record GameEngineRwImpl(String userId, Game game, GameEngine gameEngine, 
     }
 
     public GameEngineRwImpl(final String userId, final Game game, final UserMessenger userMessenger) {
-        this(userId, game, new GameEngineImpl(game), userMessenger);
+        this(userId, game, new GameEngineImpl(game.asGameState()), userMessenger);
     }
 
     @Override
@@ -120,8 +120,8 @@ public record GameEngineRwImpl(String userId, Game game, GameEngine gameEngine, 
     @Override
     public Mono<Game> openLastTrick() {
         if (!gameEngine.isCompleted() && gameEngine.getTurnCount() > 4 && gameEngine.getTurnCount() % 4 != 0) {
-            if (!Boolean.TRUE.equals(this.gameEngine.getGame().getLastTrickOpen())) {
-                this.gameEngine.getGame().setLastTrickOpen(true);
+            if (!Boolean.TRUE.equals(this.game.getLastTrickOpen())) {
+                this.game.setLastTrickOpen(true);
                 return Mono.just(game);
             }
         }
@@ -130,8 +130,8 @@ public record GameEngineRwImpl(String userId, Game game, GameEngine gameEngine, 
 
     @Override
     public Mono<Game> closeLastTrick() {
-        if (Boolean.TRUE.equals(this.gameEngine.getGame().getLastTrickOpen())) {
-            this.gameEngine.getGame().setLastTrickOpen(false);
+        if (Boolean.TRUE.equals(this.game.getLastTrickOpen())) {
+            this.game.setLastTrickOpen(false);
             return Mono.just(game);
         }
         return Mono.empty();
@@ -143,7 +143,7 @@ public record GameEngineRwImpl(String userId, Game game, GameEngine gameEngine, 
         final int correctedSlagNr = slagNr - (slagNr > 0 && gameEngine.getTurnCount() % 4 == 0 ? 1 : 0);
         final int roem = gameEngine.calculateTrickRoem(correctedSlagNr);
         if (roem > 0) {
-            final boolean result = gameEngine.getGame().getRoemGeklopt().add(gameEngine.calcTricksPlayed());
+            final boolean result = this.game.getRoemGeklopt().add(gameEngine.calcTricksPlayed());
             log.warn("Roem geklopt: {} in slag {} result: {}", roem, correctedSlagNr + 1, result);
             final String message = "Er is " + (result ? "" : "al ") + roem + " roem geklopt in slag " + (correctedSlagNr + 1);
             return userMessenger.sendGameMessage(message).then(result ? Mono.just(game) : Mono.empty());

@@ -1,6 +1,12 @@
+server:
+  port: ${SERVER_PORT:8085}
+  shutdown: graceful
+
 spring:
   application:
     name: gameengine
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
   couchbase:
     connection-string: ${COUCHBASE_HOST:localhost}
     username: ${COUCHBASE_USERNAME:Administrator}
@@ -11,3 +17,14 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized

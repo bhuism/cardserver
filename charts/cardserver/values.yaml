@@ -63,6 +63,25 @@ controllers:
           repository: ghcr.io/bhuism/cardserver/aiplayer
           tag: latest
           pullPolicy: Always
+        probes:
+          startup:
+            enabled: true
+            type: HTTP
+            port: 8086
+            path: /actuator/health/liveness
+            spec:
+              failureThreshold: 30
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: HTTP
+            port: 8086
+            path: /actuator/health/liveness
+          readiness:
+            enabled: true
+            type: HTTP
+            port: 8086
+            path: /actuator/health/readiness
         resources: {}
 
   cdc-publisher-service:
@@ -92,6 +111,25 @@ controllers:
           repository: ghcr.io/bhuism/cardserver/cdc-publisher-service
           tag: latest
           pullPolicy: Always
+        probes:
+          startup:
+            enabled: true
+            type: HTTP
+            port: 8084
+            path: /actuator/health/liveness
+            spec:
+              failureThreshold: 30
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: HTTP
+            port: 8084
+            path: /actuator/health/liveness
+          readiness:
+            enabled: true
+            type: HTTP
+            port: 8084
+            path: /actuator/health/readiness
         resources: {}
 
   domain-command-service:
@@ -222,6 +260,25 @@ controllers:
           repository: ghcr.io/bhuism/cardserver/gameengine
           tag: latest
           pullPolicy: Always
+        probes:
+          startup:
+            enabled: true
+            type: HTTP
+            port: 8085
+            path: /actuator/health/liveness
+            spec:
+              failureThreshold: 30
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: HTTP
+            port: 8085
+            path: /actuator/health/liveness
+          readiness:
+            enabled: true
+            type: HTTP
+            port: 8085
+            path: /actuator/health/readiness
         resources: {}
 
   sse-stream-service:

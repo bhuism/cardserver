@@ -1,13 +1,24 @@
+server:
+  port: ${SERVER_PORT:8086}
+  shutdown: graceful
+
 spring:
   application:
     name: aiplayer
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.couchbase.autoconfigure.CouchbaseAutoConfiguration
-      - org.springframework.boot.data.couchbase.autoconfigure.CouchbaseDataAutoConfiguration
-      - org.springframework.boot.data.couchbase.autoconfigure.CouchbaseReactiveDataAutoConfiguration
-      - org.springframework.boot.data.couchbase.autoconfigure.CouchbaseReactiveRepositoriesAutoConfiguration
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized

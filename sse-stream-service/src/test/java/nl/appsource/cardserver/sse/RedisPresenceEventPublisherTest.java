@@ -8,6 +8,7 @@ import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.connection.stream.StringRecord;
 import org.springframework.data.redis.core.ReactiveStreamOperations;
@@ -32,7 +33,7 @@ class RedisPresenceEventPublisherTest {
         final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
         final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
         when(redisTemplate.opsForStream()).thenReturn(streamOps);
-        when(streamOps.add(any(StringRecord.class))).thenReturn(Mono.just(RecordId.of("1-0")));
+        when(streamOps.add(any(StringRecord.class), any(RedisStreamCommands.XAddOptions.class))).thenReturn(Mono.just(RecordId.of("1-0")));
 
         final EventEnvelopeCodec codec = new EventEnvelopeCodec(JsonMapper.builder().build());
         final SseStreamProperties properties = new SseStreamProperties();
@@ -41,7 +42,7 @@ class RedisPresenceEventPublisherTest {
         StepVerifier.create(publisher.publishPresence("player-1", true)).verifyComplete();
 
         final ArgumentCaptor<StringRecord> captor = ArgumentCaptor.forClass(StringRecord.class);
-        verify(streamOps).add(captor.capture());
+        verify(streamOps).add(captor.capture(), any(RedisStreamCommands.XAddOptions.class));
 
         final StringRecord record = captor.getValue();
         assertEquals(RedisStreams.DOMAIN_EVENTS, record.getStream());
@@ -58,13 +59,13 @@ class RedisPresenceEventPublisherTest {
         final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
         final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
         when(redisTemplate.opsForStream()).thenReturn(streamOps);
-        when(streamOps.add(any(StringRecord.class))).thenReturn(Mono.error(new RuntimeException("redis down")));
+        when(streamOps.add(any(StringRecord.class), any(RedisStreamCommands.XAddOptions.class))).thenReturn(Mono.error(new RuntimeException("redis down")));
 
         final EventEnvelopeCodec codec = new EventEnvelopeCodec(JsonMapper.builder().build());
         final RedisPresenceEventPublisher publisher = new RedisPresenceEventPublisher(redisTemplate, codec, new SseStreamProperties());
 
         StepVerifier.create(publisher.publishPresence(" ", true)).verifyComplete();
-        verify(streamOps, never()).add(any(StringRecord.class));
+        verify(streamOps, never()).add(any(StringRecord.class), any(RedisStreamCommands.XAddOptions.class));
 
         StepVerifier.create(publisher.publishPresence("player-1", false)).verifyComplete();
     }

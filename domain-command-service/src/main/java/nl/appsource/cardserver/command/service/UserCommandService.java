@@ -10,19 +10,25 @@ import nl.appsource.cardserver.documents.mapper.UserDocumentMapper;
 import nl.appsource.cardserver.documents.repository.UserLookup;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.webflux.BadRequestException;
 import nl.appsource.cardserver.webflux.ConflictException;
 import nl.appsource.cardserver.webflux.NotFoundException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 public class UserCommandService {
+
+    private static final Duration DB_TIMEOUT = Duration.ofSeconds(5);
 
     private final UserRepository userRepository;
     private final JwtClaimExtractor claimExtractor;
@@ -142,8 +148,17 @@ public class UserCommandService {
     }
 
     public Mono<Void> sendMessage(final String playerId, final UserMessageDto message) {
-        log.info("Received user message command from player {} to recipients {}", playerId, message.recipients());
-        final UserMessageDto outbound = new UserMessageDto(playerId, message.recipients(), message.message());
-        return streamPublisher.publishUserMessage(outbound).then();
+        if (message == null || message.recipients() == null) {
+            return Mono.error(new BadRequestException("Message recipients must not be empty"));
+        }
+        final Set<String> validRecipients = message.recipients().stream()
+            .filter(r -> r != null && !r.isBlank())
+            .collect(Collectors.toSet());
+        if (validRecipients.isEmpty()) {
+            return Mono.error(new BadRequestException("Message recipients must not be empty"));
+        }
+        log.info("Received user message command from player {} to recipients {}", playerId, validRecipients);
+        final UserMessageDto outbound = new UserMessageDto(playerId, validRecipients, message.message());
+        return streamPublisher.publishUserMessage(outbound).timeout(DB_TIMEOUT).then();
     }
 }

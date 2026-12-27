@@ -1,11 +1,13 @@
 package nl.appsource.cardserver.command.service;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.BoomDto;
 import nl.appsource.cardserver.contracts.model.CreateBoomRequest;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.util.ContractUtils;
+import nl.appsource.cardserver.contracts.util.GameVisibilitySanitizer;
 import nl.appsource.cardserver.contracts.util.IdType;
 import nl.appsource.cardserver.documents.entity.Boom;
 import nl.appsource.cardserver.documents.entity.Game;
@@ -22,15 +24,19 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Random;
 
+@Slf4j
 @Service
 public class BoomCommandService {
 
     private static final int MAX_GAMES_PER_BOOM = 16;
     private static final Random RANDOM = new SecureRandom();
+    private static final Duration DB_TIMEOUT = Duration.ofSeconds(5);
 
     private final BoomRepository boomRepository;
     private final GameRepository gameRepository;
@@ -50,10 +56,17 @@ public class BoomCommandService {
     }
 
     public Mono<BoomDto> createBoom(final String playerId, final CreateBoomRequest request) {
-        if (request.players().size() != 4) {
+        if (request.players() == null || request.players().size() != 4) {
             return Mono.error(new BadRequestException("A boom requires exactly 4 players"));
         }
+        if (new HashSet<>(request.players()).size() != 4 || request.players().stream().anyMatch(p -> p == null || p.isBlank())) {
+            return Mono.error(new BadRequestException("A boom requires 4 distinct non-blank players"));
+        }
+        if (!request.players().contains(playerId)) {
+            return Mono.error(new ForbiddenException("Creator must be one of the 4 seated players"));
+        }
         return userRepository.findById(playerId)
+            .timeout(DB_TIMEOUT)
             .map(user -> buildNewBoom(
                 playerId,
                 request,
@@ -66,12 +79,13 @@ public class BoomCommandService {
                 GameVariant.ROTTERDAMS,
                 AiRisc.MEDIUM
             )))
-            .flatMap(boomRepository::save)
+            .flatMap(boom -> boomRepository.save(boom).timeout(DB_TIMEOUT))
             .map(BoomDocumentMapper::toDto);
     }
 
     public Mono<GameDto> playBoom(final String playerId, final String boomId) {
         return boomRepository.findById(boomId)
+            .timeout(DB_TIMEOUT)
             .switchIfEmpty(Mono.error(new NotFoundException("Boom not found: " + boomId)))
             .flatMap(boom -> {
                 if (!AuthorizationPredicates.isPlayerInGame(playerId, boom.getPlayers(), boom.getCreator())) {
@@ -91,9 +105,23 @@ public class BoomCommandService {
                 );
                 boom.getGames().add(game.getId());
                 boom.setUpdated(Instant.now());
-                return boomRepository.save(boom)
-                    .then(gameRepository.save(game))
-                    .map(GameDocumentMapper::toDto);
+                return gameRepository.save(game)
+                    .timeout(DB_TIMEOUT)
+                    .flatMap(savedGame -> boomRepository.save(boom)
+                        .timeout(DB_TIMEOUT)
+                        .onErrorResume(err -> {
+                            log.error("Failed to save boom {} after saving game {}; compensating by deleting game", boomId, savedGame.getId(), err);
+                            return gameRepository.deleteById(savedGame.getId())
+                                .timeout(DB_TIMEOUT)
+                                .onErrorResume(delErr -> {
+                                    log.warn("Compensation delete failed for orphaned game {}", savedGame.getId(), delErr);
+                                    return Mono.empty();
+                                })
+                                .then(Mono.error(err));
+                        })
+                        .thenReturn(savedGame))
+                    .map(GameDocumentMapper::toDto)
+                    .map(dto -> GameVisibilitySanitizer.sanitize(dto, playerId));
             });
     }
 

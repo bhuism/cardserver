@@ -1,7 +1,7 @@
-package nl.appsource.cardserver.documents.engine;
+package nl.appsource.cardserver.rules;
 
 import nl.appsource.cardserver.contracts.model.Card;
-import nl.appsource.cardserver.documents.entity.Game;
+import nl.appsource.cardserver.contracts.model.GameState;
 
 import java.util.List;
 
@@ -27,7 +27,7 @@ public interface GameEngine {
 
     boolean isAiSay();
 
-    Game getGame();
+    GameState getGame();
 
     boolean isErGegaan();
 

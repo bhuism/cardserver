@@ -8,6 +8,7 @@ import lombok.Setter;
 import lombok.ToString;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.Card;
+import nl.appsource.cardserver.contracts.model.GameState;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.Suit;
 import org.springframework.data.annotation.TypeAlias;
@@ -82,4 +83,53 @@ public class Game extends BaseEntity {
     @Field
     @NotNull
     private AiRisc aiRisc = AiRisc.MEDIUM;
+
+    public GameState asGameState() {
+        return new GameState() {
+            @Override
+            public List<String> players() {
+                return players;
+            }
+
+            @Override
+            public int dealer() {
+                return dealer == null ? 0 : dealer;
+            }
+
+            @Override
+            public Suit trump() {
+                return trump;
+            }
+
+            @Override
+            public GameVariant gameVariant() {
+                return gameVariant;
+            }
+
+            @Override
+            public AiRisc aiRisc() {
+                return aiRisc;
+            }
+
+            @Override
+            public boolean lastTrickOpen() {
+                return Boolean.TRUE.equals(lastTrickOpen);
+            }
+
+            @Override
+            public Map<Integer, Boolean> say() {
+                return say;
+            }
+
+            @Override
+            public List<Card> turns() {
+                return turns;
+            }
+
+            @Override
+            public Map<Card, Integer> playerCard() {
+                return playerCard;
+            }
+        };
+    }
 }

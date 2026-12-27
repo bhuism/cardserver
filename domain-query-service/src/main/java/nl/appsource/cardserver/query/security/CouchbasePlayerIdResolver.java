@@ -7,19 +7,21 @@ import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.time.Duration;
 
 @Slf4j
 @Primary
 @Component
 public class CouchbasePlayerIdResolver implements PlayerIdResolver {
+
+    private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration CACHE_TTL = Duration.ofHours(24);
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final UserRepository userRepository;
@@ -45,35 +47,13 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
 
         return redisTemplate.<String, String>opsForHash()
             .get(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject)
+            .timeout(LOOKUP_TIMEOUT)
             .filter(id -> !id.isBlank())
             .onErrorResume(ex -> {
                 log.warn("Failed to read user subject mapping from Redis for subject {}", subject, ex);
                 return Mono.empty();
             })
             .switchIfEmpty(Mono.defer(() -> resolveFromCouchbase(jwt, subject, fallbackId)));
-    }
-
-    @EventListener(ApplicationReadyEvent.class)
-    public void onApplicationReady() {
-        warmCache()
-            .subscribe(
-                count -> log.info("Warmed Redis user subject-to-id cache with {} entries", count),
-                ex -> log.warn("Failed to warm Redis user subject-to-id cache on startup", ex)
-            );
-    }
-
-    public Mono<Long> warmCache() {
-        return userRepository.findAll()
-            .filter(user -> user.getId() != null && !user.getId().isBlank()
-                && user.getSubject() != null && !user.getSubject().isBlank())
-            .collectList()
-            .flatMapMany(users -> Flux.fromIterable(UserLookup.selectCanonicalUsersBySubject(users).entrySet()))
-            .flatMap(entry -> cacheMapping(entry.getKey(), entry.getValue().getId()).thenReturn(entry.getValue().getId()))
-            .count()
-            .onErrorResume(ex -> {
-                log.warn("Error while warming Redis user subject-to-id cache from Couchbase", ex);
-                return Mono.just(0L);
-            });
     }
 
     private Mono<String> resolveFromCouchbase(final Jwt jwt, final String subject, final String fallbackId) {
@@ -83,6 +63,7 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
             claimExtractor.extractEmail(jwt).orElse(null),
             fallbackId
         )
+            .timeout(LOOKUP_TIMEOUT)
             .map(User::getId)
             .flatMap(userId -> cacheMapping(subject, userId).thenReturn(userId))
             .defaultIfEmpty(fallbackId);
@@ -96,6 +77,11 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
             ? redisTemplate.<String, String>opsForHash().putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject, userId)
             : redisTemplate.<String, String>opsForHash().put(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject, userId);
         return writeOp
+            .then(Mono.defer(() -> {
+                final Mono<Boolean> expireMono = redisTemplate.expire(RedisStreams.USER_SUBJECT_TO_ID_KEY, CACHE_TTL);
+                return expireMono == null ? Mono.empty() : expireMono;
+            }))
+            .timeout(LOOKUP_TIMEOUT)
             .onErrorResume(ex -> {
                 log.warn("Failed to cache user subject mapping in Redis for subject {} -> {}", subject, userId, ex);
                 return Mono.empty();

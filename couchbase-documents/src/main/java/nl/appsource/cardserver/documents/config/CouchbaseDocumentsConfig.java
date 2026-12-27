@@ -3,7 +3,6 @@ package nl.appsource.cardserver.documents.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,7 +13,7 @@ import org.springframework.data.couchbase.core.convert.translation.TranslationSe
 import org.springframework.data.couchbase.repository.auditing.EnableReactiveCouchbaseAuditing;
 import org.springframework.data.couchbase.repository.config.EnableReactiveCouchbaseRepositories;
 import org.springframework.data.domain.ReactiveAuditorAware;
-import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import reactor.core.publisher.Mono;
 
 import static org.springframework.beans.factory.config.BeanDefinition.ROLE_INFRASTRUCTURE;
 
@@ -39,9 +38,8 @@ public class CouchbaseDocumentsConfig {
     }
 
     @Bean
-    @ConditionalOnClass(ReactiveSecurityContextHolder.class)
     @ConditionalOnMissingBean(ReactiveAuditorAware.class)
     public ReactiveAuditorAware<String> reactiveAuditorAware() {
-        return new ReactiveAuditorAwareImpl();
+        return () -> Mono.just("system");
     }
 }

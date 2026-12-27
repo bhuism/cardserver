@@ -1,7 +1,6 @@
 package nl.appsource.cardserver.events;
 
 import nl.appsource.cardserver.contracts.model.GameEventCommand;
-import org.springframework.data.redis.connection.stream.MapRecord;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
@@ -20,10 +19,6 @@ public class GameEventCommandCodec {
             RedisStreams.FIELD_ENTITY_ID, command.gameId(),
             RedisStreams.FIELD_PAYLOAD, jsonMapper.writeValueAsString(command)
         );
-    }
-
-    public GameEventCommand fromStreamRecord(final MapRecord<String, String, String> record) {
-        return fromStreamFields(record.getValue());
     }
 
     public GameEventCommand fromStreamFields(final Map<String, String> fields) {

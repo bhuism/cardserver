@@ -11,7 +11,6 @@ import nl.appsource.cardserver.contracts.model.ScreenOrientation;
 import nl.appsource.cardserver.contracts.model.Suit;
 import nl.appsource.cardserver.contracts.model.Theme;
 import nl.appsource.cardserver.contracts.model.UserDto;
-import nl.appsource.cardserver.documents.engine.GameEngineImpl;
 import nl.appsource.cardserver.documents.entity.Boom;
 import nl.appsource.cardserver.documents.entity.Feedback;
 import nl.appsource.cardserver.documents.entity.Game;
@@ -32,7 +31,6 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DocumentMappersTest {
 
@@ -123,23 +121,5 @@ class DocumentMappersTest {
         final FeedbackDto feedbackDto = FeedbackDocumentMapper.toDto(feedback);
         assertEquals(9L, feedbackDto.version());
         assertEquals("Great game!", FeedbackDocumentMapper.toDocument(feedbackDto).getText());
-    }
-
-    @Test
-    void gameEngineEvaluatesTrickWinnerAndRoemFromDto() {
-        final Game game = new Game();
-        game.setId("game-2");
-        game.setDealer(0);
-        game.setTrump(Suit.Hearts);
-        game.setGameVariant(GameVariant.ROTTERDAMS);
-        game.setPlayers(new ArrayList<>(List.of("p0", "p1", "p2", "p3")));
-        game.setSay(new HashMap<>(Map.of(1, true)));
-        game.setTurns(new ArrayList<>(List.of(Card.Ah, Card.Kh, Card.Qh, Card.Jh)));
-        game.setPlayerCard(new HashMap<>(Map.of(Card.Ah, 1, Card.Kh, 2, Card.Qh, 3, Card.Jh, 0)));
-
-        final GameEngineImpl engine = GameEngineImpl.fromDto(GameDocumentMapper.toDto(game));
-        assertTrue(engine.isFullTrick());
-        assertEquals(0, engine.determineTrickWinningPlayer(0));
-        assertEquals(70, engine.calculateTrickRoem(0));
     }
 }

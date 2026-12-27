@@ -26,12 +26,16 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
 @Slf4j
 @RestController
 public class ResyncController implements ResyncApi {
+
+    private static final Duration RESYNC_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(3);
 
     private final UserRepository userRepository;
     private final GameRepository gameRepository;
@@ -89,6 +93,7 @@ public class ResyncController implements ResyncApi {
                 final Mono<InvitesDto> invitesMono = userQueryController.computeInvites(playerId);
 
                 return Mono.zip(selfMono, friendsMono, gamesMono, boomsMono, invitesMono)
+                    .timeout(RESYNC_TIMEOUT)
                     .map(tuple -> new ResyncSnapshotDto(
                         tuple.getT1(),
                         tuple.getT2(),
@@ -108,6 +113,7 @@ public class ResyncController implements ResyncApi {
         return redisTemplate.opsForStream()
             .reverseRange(RedisStreams.DOMAIN_EVENTS, Range.unbounded(), Limit.limit().count(1))
             .next()
+            .timeout(REDIS_TIMEOUT)
             .map(record -> Optional.of(record.getId().getValue()))
             .defaultIfEmpty(Optional.empty())
             .onErrorResume(ex -> {

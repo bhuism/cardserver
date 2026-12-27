@@ -19,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,7 +32,17 @@ import java.util.UUID;
 @Component
 public class DcpDocumentMapper {
 
+    private static final int MAX_TRACKED_DOCUMENT_TYPES = 50_000;
+
     private final JsonMapper jsonMapper;
+    private final Map<String, EntityType> knownDocumentTypes = Collections.synchronizedMap(
+        new LinkedHashMap<>(1024, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<String, EntityType> eldest) {
+                return size() > MAX_TRACKED_DOCUMENT_TYPES;
+            }
+        }
+    );
 
     public DcpDocumentMapper(final JsonMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
@@ -48,6 +59,9 @@ public class DcpDocumentMapper {
                 return Optional.empty();
             }
             final EntityType entityType = entityTypeOpt.get();
+            if (documentId != null) {
+                knownDocumentTypes.put(documentId, entityType);
+            }
             final Object payload = switch (entityType) {
                 case GAME -> toGameDto(documentId, cas, root);
                 case BOOM -> toBoomDto(documentId, cas, root);
@@ -72,7 +86,10 @@ public class DcpDocumentMapper {
     }
 
     public Optional<EventEnvelope<Void>> mapDeletion(final String documentId, final long cas) {
-        final Optional<EntityType> entityType = resolveEntityTypeById(documentId);
+        final EntityType trackedType = documentId == null ? null : knownDocumentTypes.remove(documentId);
+        final Optional<EntityType> entityType = trackedType != null
+            ? Optional.of(trackedType)
+            : resolveEntityTypeById(documentId);
         return entityType.map(type -> new EventEnvelope<>(
             UUID.randomUUID().toString(),
             type,

@@ -24,7 +24,7 @@ public record GameDto(
     Set<Integer> roemGeklopt,
     Instant created,
     Instant updated
-) {
+) implements GameState {
 
     public GameDto {
         players = players == null ? List.of() : List.copyOf(players);

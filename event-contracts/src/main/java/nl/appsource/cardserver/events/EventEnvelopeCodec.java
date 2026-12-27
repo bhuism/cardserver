@@ -6,7 +6,6 @@ import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
 import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
-import org.springframework.data.redis.connection.stream.MapRecord;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,6 +23,7 @@ public class EventEnvelopeCodec {
 
     public Map<String, String> toStreamFields(final EventEnvelope<?> envelope) {
         final Map<String, String> fields = new LinkedHashMap<>();
+        fields.put(RedisStreams.FIELD_SCHEMA_VERSION, Integer.toString(RedisStreams.CURRENT_SCHEMA_VERSION));
         if (envelope.eventId() != null) {
             fields.put(RedisStreams.FIELD_EVENT_ID, envelope.eventId());
         }
@@ -41,18 +41,15 @@ public class EventEnvelopeCodec {
         return fields;
     }
 
-    public EventEnvelope<?> fromStreamRecord(final MapRecord<String, String, String> record) {
-        return fromStreamFields(record.getId().getValue(), record.getValue());
-    }
-
     public EventEnvelope<?> fromStreamFields(final String streamId, final Map<String, String> fields) {
         final String eventId = streamId != null ? streamId : fields.get(RedisStreams.FIELD_EVENT_ID);
-        final String entityTypeRaw = fields.get(RedisStreams.FIELD_ENTITY_TYPE);
-        final EntityType entityType = entityTypeRaw != null && !entityTypeRaw.isBlank()
-            ? EntityType.valueOf(entityTypeRaw)
-            : null;
+        final EntityType entityType = parseEntityType(fields.get(RedisStreams.FIELD_ENTITY_TYPE));
         final String entityId = fields.get(RedisStreams.FIELD_ENTITY_ID);
-        final OperationType operation = OperationType.valueOf(fields.get(RedisStreams.FIELD_OPERATION));
+        final String operationRaw = fields.get(RedisStreams.FIELD_OPERATION);
+        if (operationRaw == null || operationRaw.isBlank()) {
+            throw new IllegalArgumentException("Missing operation field in event stream record");
+        }
+        final OperationType operation = OperationType.valueOf(operationRaw);
         final String versionRaw = fields.get(RedisStreams.FIELD_VERSION);
         final long version = versionRaw != null && !versionRaw.isBlank() ? Long.parseLong(versionRaw) : 0L;
         final String payloadJson = fields.get(RedisStreams.FIELD_PAYLOAD);
@@ -69,7 +66,7 @@ public class EventEnvelopeCodec {
         final JsonNode root = jsonMapper.readTree(json);
         final String eventId = root.hasNonNull("eventId") ? root.get("eventId").asText() : null;
         final EntityType entityType = root.hasNonNull("entityType")
-            ? EntityType.valueOf(root.get("entityType").asText())
+            ? parseEntityType(root.get("entityType").asText())
             : null;
         final String entityId = root.hasNonNull("entityId") ? root.get("entityId").asText() : null;
         final OperationType operation = OperationType.valueOf(root.get("operation").asText());
@@ -79,6 +76,17 @@ public class EventEnvelopeCodec {
             ? null
             : deserializePayload(entityType, operation, jsonMapper.writeValueAsString(payloadNode));
         return new EventEnvelope<>(eventId, entityType, entityId, operation, version, payload);
+    }
+
+    private EntityType parseEntityType(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return EntityType.valueOf(raw);
+        } catch (final IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private Object deserializePayload(final EntityType entityType, final OperationType operation, final String payloadJson) {
@@ -96,7 +104,6 @@ public class EventEnvelopeCodec {
             case MESSAGE -> jsonMapper.readValue(payloadJson, UserMessageDto.class);
             case PRESENCE -> jsonMapper.readValue(payloadJson, PresenceDto.class);
             case ONLINE_USERS -> jsonMapper.readValue(payloadJson, OnlineUsersDto.class);
-            default -> throw new IllegalArgumentException("Unsupported entityType: " + entityType);
         };
     }
 }

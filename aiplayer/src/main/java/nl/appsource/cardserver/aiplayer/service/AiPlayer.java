@@ -6,7 +6,7 @@ import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.Rank;
 import nl.appsource.cardserver.contracts.model.Suit;
-import nl.appsource.cardserver.documents.engine.GameEngine;
+import nl.appsource.cardserver.rules.GameEngine;
 
 import java.util.Comparator;
 import java.util.List;
@@ -39,10 +39,10 @@ public record AiPlayer(GameEngine gameEngine) {
 
         // New Strategy: If partner is "gegaan", lead with a trump to support them.
         final String partnerId = gameEngine.getPartner(userId);
-        final int partnerIndex = gameEngine.getGame().getPlayers().indexOf(partnerId);
-        final Boolean partnerSaidGo = gameEngine.getGame().getSay().getOrDefault(partnerIndex, false);
+        final int partnerIndex = gameEngine.getGame().players().indexOf(partnerId);
+        final Boolean partnerSaidGo = gameEngine.getGame().say().getOrDefault(partnerIndex, false);
 
-        final Suit trumpSuit = gameEngine.getGame().getTrump();
+        final Suit trumpSuit = gameEngine.getGame().trump();
         final List<Card> trumpCards = hand.ofSuit(trumpSuit);
 
         if (Boolean.TRUE.equals(partnerSaidGo) && !trumpCards.isEmpty()) {
@@ -157,7 +157,7 @@ public record AiPlayer(GameEngine gameEngine) {
         log.trace("playAsFollower {} {} {} ", hand.cards(), currentTrick, highestCardInTrick);
 
         final Suit leadingSuit = currentTrick.getFirst().getSuit();
-        final Suit trumpSuit = gameEngine.getGame().getTrump();
+        final Suit trumpSuit = gameEngine.getGame().trump();
         final String partnerId = gameEngine.getPartner(userId);
         final String currentWinnerId = gameEngine.getTrickWinnerId(currentTrick);
         final boolean isPartnerWinning = currentWinnerId.equals(partnerId);
@@ -223,7 +223,7 @@ public record AiPlayer(GameEngine gameEngine) {
             // If you can over-trump...
             if (overTrumpCard.isPresent()) {
 
-                if (gameEngine.getGame().getGameVariant().equals(GameVariant.ROTTERDAMS)) {
+                if (gameEngine.getGame().gameVariant().equals(GameVariant.ROTTERDAMS)) {
                     // In Rotterdams, if you can over-trump, you MUST over-trump, regardless of partner winning.
                     return overTrumpCard.get();
                 }
@@ -267,7 +267,7 @@ public record AiPlayer(GameEngine gameEngine) {
      */
     private Card discardCardWithSignal(final List<Card> hand, final Map<Suit, List<Card>> cardsBySuit) {
         final Suit trumpSuit = gameEngine.getGame()
-            .getTrump();
+            .trump();
 
         // Strategy 1: Signal a strong suit.
         // Find a suit where we have an Ace or Ten, and discard a low card from it.
@@ -322,17 +322,17 @@ public record AiPlayer(GameEngine gameEngine) {
 
     private List<Card> getHand(final String userId) {
         final int playerNum = gameEngine.getGame()
-            .getPlayers()
+            .players()
             .indexOf(userId);
         return gameEngine.getGame()
-            .getPlayerCard()
+            .playerCard()
             .entrySet()
             .stream()
             .filter(entry -> entry.getValue()
                 .equals(playerNum))
             .map(Map.Entry::getKey)
             .filter(card -> !gameEngine.getGame()
-                .getTurns()
+                .turns()
                 .contains(card))
             .sorted(this::compareKlaverjassenCards) // Good practice to keep hand sorted
             .collect(Collectors.toList());
@@ -352,7 +352,7 @@ public record AiPlayer(GameEngine gameEngine) {
      * A higher value means a higher rank. A trump card is always higher than a non-trump.
      */
     private int getKlaverjassenRank(final Card card) {
-        final boolean isTrump = card.getSuit().equals(gameEngine.getGame().getTrump());
+        final boolean isTrump = card.getSuit().equals(gameEngine.getGame().trump());
         if (isTrump) {
             return switch (card.getRank()) {
                 case JACK -> 22;
@@ -385,7 +385,7 @@ public record AiPlayer(GameEngine gameEngine) {
     private int getKlaverjassenPoints(final Card card) {
         return card.getSuit()
             .equals(gameEngine.getGame()
-                .getTrump())
+                .trump())
             ? card.getRank()
             .getTrumpValue()
             : card.getRank()
@@ -415,7 +415,7 @@ public record AiPlayer(GameEngine gameEngine) {
     public boolean decideBid(final String userId) {
         final List<Card> hand = getHand(userId);
         final Suit trumpSuit = gameEngine.getGame()
-            .getTrump();
+            .trump();
         int handStrength = 0;
 
         final Map<Suit, List<Card>> cardsBySuit = hand.stream()
@@ -533,7 +533,7 @@ public record AiPlayer(GameEngine gameEngine) {
             }
         }
 
-        final boolean decision = handStrength >= AI_RISC_BIDDING_THRESHOLD_MAP.get(gameEngine.getGame().getAiRisc());
+        final boolean decision = handStrength >= AI_RISC_BIDDING_THRESHOLD_MAP.get(gameEngine.getGame().aiRisc());
         log.trace("{}: evaluates their hand for trump: {}, with strength: {}, decision={}", userId, trumpSuit, handStrength, decision);
         return decision;
     }

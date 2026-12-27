@@ -12,6 +12,7 @@ import nl.appsource.cardserver.events.EventEnvelopeCodec;
 import nl.appsource.cardserver.events.GameEventCommandCodec;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.RecordId;
@@ -44,7 +45,7 @@ class AiPlayerApplicationTests {
         final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
         final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
         when(redisTemplate.opsForStream()).thenReturn(streamOps);
-        when(streamOps.add(any(MapRecord.class))).thenReturn(Mono.just(RecordId.of("1-0")));
+        when(streamOps.add(any(MapRecord.class), any(RedisStreamCommands.XAddOptions.class))).thenReturn(Mono.just(RecordId.of("1-0")));
 
         final GameEventCommandCodec codec = new GameEventCommandCodec(JsonMapper.builder().build());
         final AiWorkerImpl worker = new AiWorkerImpl(redisTemplate, codec);
@@ -81,7 +82,11 @@ class AiPlayerApplicationTests {
         StepVerifier.create(worker.handleGameUpdate(game))
             .verifyComplete();
 
-        verify(streamOps).add(any(MapRecord.class));
+        // Duplicate event for same game state should be deduplicated
+        StepVerifier.create(worker.handleGameUpdate(game))
+            .verifyComplete();
+
+        verify(streamOps).add(any(MapRecord.class), any(RedisStreamCommands.XAddOptions.class));
         assert RedisStreams.GAME_EVENTS.equals("cardserver:game-events");
     }
 
@@ -112,6 +117,7 @@ class AiPlayerApplicationTests {
         final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
         final Thread mainThread = new Thread(() -> {
             AiPlayerApplication.main(new String[]{
+                "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--spring.profiles.active=citest",
                 "--spring.data.redis.host=localhost",

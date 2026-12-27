@@ -12,19 +12,16 @@ import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.redis.connection.ReactiveHashCommands;
-import org.springframework.data.redis.connection.ReactiveRedisConnection;
-import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
-import org.springframework.data.redis.connection.ReactiveStreamCommands;
 import org.springframework.data.redis.connection.RedisStreamCommands;
-import org.springframework.data.redis.connection.stream.ByteBufferRecord;
 import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StringRecord;
+import org.springframework.data.redis.core.ReactiveHashOperations;
+import org.springframework.data.redis.core.ReactiveStreamOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
 
@@ -38,14 +35,13 @@ import static org.mockito.Mockito.when;
 class RedisStreamEventPublisherTest {
 
     @Test
+    @SuppressWarnings("unchecked")
     void publishesEnvelopeWithApproximateMaxLenTrimming() {
-        final ReactiveRedisConnectionFactory connectionFactory = mock(ReactiveRedisConnectionFactory.class);
-        final ReactiveRedisConnection connection = mock(ReactiveRedisConnection.class);
-        final ReactiveStreamCommands streamCommands = mock(ReactiveStreamCommands.class);
+        final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
 
-        when(connectionFactory.getReactiveConnection()).thenReturn(connection);
-        when(connection.streamCommands()).thenReturn(streamCommands);
-        when(streamCommands.xAdd(any(ByteBufferRecord.class), any(RedisStreamCommands.XAddOptions.class)))
+        when(redisTemplate.opsForStream()).thenReturn(streamOps);
+        when(streamOps.add(any(StringRecord.class), any(RedisStreamCommands.XAddOptions.class)))
             .thenReturn(Mono.just(RecordId.of("1700000000000-0")));
 
         final CdcProperties properties = new CdcProperties();
@@ -53,7 +49,7 @@ class RedisStreamEventPublisherTest {
         properties.setMaxStreamLength(5000L);
 
         final EventEnvelopeCodec codec = new EventEnvelopeCodec(JsonMapper.builder().build());
-        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(connectionFactory, codec, properties);
+        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(redisTemplate, codec, properties);
 
         final EventEnvelope<Void> envelope = new EventEnvelope<>("evt-1", EntityType.GAME, "game-1", OperationType.DELETE, 42L, null);
 
@@ -61,29 +57,27 @@ class RedisStreamEventPublisherTest {
             .assertNext(id -> assertEquals("1700000000000-0", id.getValue()))
             .verifyComplete();
 
-        final ArgumentCaptor<ByteBufferRecord> recordCaptor = ArgumentCaptor.forClass(ByteBufferRecord.class);
+        final ArgumentCaptor<StringRecord> recordCaptor = ArgumentCaptor.forClass(StringRecord.class);
         final ArgumentCaptor<RedisStreamCommands.XAddOptions> optionsCaptor = ArgumentCaptor.forClass(RedisStreamCommands.XAddOptions.class);
-        verify(streamCommands).xAdd(recordCaptor.capture(), optionsCaptor.capture());
+        verify(streamOps).add(recordCaptor.capture(), optionsCaptor.capture());
 
-        assertEquals(RedisStreams.DOMAIN_EVENTS, StandardCharsets.UTF_8.decode(recordCaptor.getValue().getStream()).toString());
+        assertEquals(RedisStreams.DOMAIN_EVENTS, recordCaptor.getValue().getStream());
         assertEquals(5000L, optionsCaptor.getValue().getMaxlen());
         assertTrue(optionsCaptor.getValue().isApproximateTrimming());
-        verify(connection).close();
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void cachesUserSubjectToIdMappingWhenPublishingUserMutation() {
-        final ReactiveRedisConnectionFactory connectionFactory = mock(ReactiveRedisConnectionFactory.class);
-        final ReactiveRedisConnection connection = mock(ReactiveRedisConnection.class);
-        final ReactiveStreamCommands streamCommands = mock(ReactiveStreamCommands.class);
-        final ReactiveHashCommands hashCommands = mock(ReactiveHashCommands.class);
+        final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
+        final ReactiveHashOperations<String, Object, Object> hashOps = mock(ReactiveHashOperations.class);
 
-        when(connectionFactory.getReactiveConnection()).thenReturn(connection);
-        when(connection.streamCommands()).thenReturn(streamCommands);
-        when(connection.hashCommands()).thenReturn(hashCommands);
-        when(hashCommands.hSet(any(ByteBuffer.class), any(ByteBuffer.class), any(ByteBuffer.class)))
+        when(redisTemplate.opsForStream()).thenReturn(streamOps);
+        when(redisTemplate.opsForHash()).thenReturn(hashOps);
+        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "legacy-user-1"))
             .thenReturn(Mono.just(true));
-        when(streamCommands.xAdd(any(ByteBufferRecord.class), any(RedisStreamCommands.XAddOptions.class)))
+        when(streamOps.add(any(StringRecord.class), any(RedisStreamCommands.XAddOptions.class)))
             .thenReturn(Mono.just(RecordId.of("1700000000001-0")));
 
         final CdcProperties properties = new CdcProperties();
@@ -91,7 +85,7 @@ class RedisStreamEventPublisherTest {
         properties.setMaxStreamLength(5000L);
 
         final EventEnvelopeCodec codec = new EventEnvelopeCodec(JsonMapper.builder().build());
-        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(connectionFactory, codec, properties);
+        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(redisTemplate, codec, properties);
 
         final Instant now = Instant.parse("2026-01-01T12:00:00Z");
         final UserDto user = new UserDto(
@@ -105,30 +99,21 @@ class RedisStreamEventPublisherTest {
             .assertNext(id -> assertEquals("1700000000001-0", id.getValue()))
             .verifyComplete();
 
-        final ArgumentCaptor<ByteBuffer> keyCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
-        final ArgumentCaptor<ByteBuffer> fieldCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
-        final ArgumentCaptor<ByteBuffer> valueCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
-        verify(hashCommands).hSet(keyCaptor.capture(), fieldCaptor.capture(), valueCaptor.capture());
-
-        assertEquals(RedisStreams.USER_SUBJECT_TO_ID_KEY, StandardCharsets.UTF_8.decode(keyCaptor.getValue()).toString());
-        assertEquals("kc-sub-1", StandardCharsets.UTF_8.decode(fieldCaptor.getValue()).toString());
-        assertEquals("legacy-user-1", StandardCharsets.UTF_8.decode(valueCaptor.getValue()).toString());
-        verify(connection).close();
+        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "legacy-user-1");
     }
 
     @Test
-    void cachesEnvelopeDocumentIdAndUsesHSetNxWhenDocumentIdEqualsSubject() {
-        final ReactiveRedisConnectionFactory connectionFactory = mock(ReactiveRedisConnectionFactory.class);
-        final ReactiveRedisConnection connection = mock(ReactiveRedisConnection.class);
-        final ReactiveStreamCommands streamCommands = mock(ReactiveStreamCommands.class);
-        final ReactiveHashCommands hashCommands = mock(ReactiveHashCommands.class);
+    @SuppressWarnings("unchecked")
+    void cachesEnvelopeDocumentIdAndUsesPutIfAbsentWhenDocumentIdEqualsSubject() {
+        final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
+        final ReactiveHashOperations<String, Object, Object> hashOps = mock(ReactiveHashOperations.class);
 
-        when(connectionFactory.getReactiveConnection()).thenReturn(connection);
-        when(connection.streamCommands()).thenReturn(streamCommands);
-        when(connection.hashCommands()).thenReturn(hashCommands);
-        when(hashCommands.hSetNX(any(ByteBuffer.class), any(ByteBuffer.class), any(ByteBuffer.class)))
+        when(redisTemplate.opsForStream()).thenReturn(streamOps);
+        when(redisTemplate.opsForHash()).thenReturn(hashOps);
+        when(hashOps.putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2"))
             .thenReturn(Mono.just(true));
-        when(streamCommands.xAdd(any(ByteBufferRecord.class), any(RedisStreamCommands.XAddOptions.class)))
+        when(streamOps.add(any(StringRecord.class), any(RedisStreamCommands.XAddOptions.class)))
             .thenReturn(Mono.just(RecordId.of("1700000000002-0")));
 
         final CdcProperties properties = new CdcProperties();
@@ -136,7 +121,7 @@ class RedisStreamEventPublisherTest {
         properties.setMaxStreamLength(5000L);
 
         final EventEnvelopeCodec codec = new EventEnvelopeCodec(JsonMapper.builder().build());
-        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(connectionFactory, codec, properties);
+        final RedisStreamEventPublisher publisher = new RedisStreamEventPublisher(redisTemplate, codec, properties);
 
         final Instant now = Instant.parse("2026-01-01T12:00:00Z");
         final UserDto user = new UserDto(
@@ -150,14 +135,6 @@ class RedisStreamEventPublisherTest {
             .assertNext(id -> assertEquals("1700000000002-0", id.getValue()))
             .verifyComplete();
 
-        final ArgumentCaptor<ByteBuffer> keyCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
-        final ArgumentCaptor<ByteBuffer> fieldCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
-        final ArgumentCaptor<ByteBuffer> valueCaptor = ArgumentCaptor.forClass(ByteBuffer.class);
-        verify(hashCommands).hSetNX(keyCaptor.capture(), fieldCaptor.capture(), valueCaptor.capture());
-
-        assertEquals(RedisStreams.USER_SUBJECT_TO_ID_KEY, StandardCharsets.UTF_8.decode(keyCaptor.getValue()).toString());
-        assertEquals("kc-sub-2", StandardCharsets.UTF_8.decode(fieldCaptor.getValue()).toString());
-        assertEquals("kc-sub-2", StandardCharsets.UTF_8.decode(valueCaptor.getValue()).toString());
-        verify(connection).close();
+        verify(hashOps).putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2");
     }
 }

@@ -1,24 +1,23 @@
-package nl.appsource.cardserver.documents.engine;
+package nl.appsource.cardserver.rules;
 
 import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameDto;
+import nl.appsource.cardserver.contracts.model.GameState;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.Rank;
 import nl.appsource.cardserver.contracts.model.Suit;
 import nl.appsource.cardserver.contracts.util.ContractUtils;
-import nl.appsource.cardserver.documents.entity.Game;
-import nl.appsource.cardserver.documents.mapper.GameDocumentMapper;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static java.util.Comparator.comparing;
 
-public record GameEngineImpl(Game game) implements GameEngine {
+public record GameEngineImpl(GameState game) implements GameEngine {
 
     private static final Comparator<Card> TRUMP_SORTER =
         comparing((final Card c) -> c.getRank().getTrumpValue()).thenComparing(c -> -c.getRank().ordinal());
@@ -26,8 +25,12 @@ public record GameEngineImpl(Game game) implements GameEngine {
     private static final Comparator<Card> REGULAR_SORTER =
         comparing((final Card c) -> c.getRank().getStandardValue()).thenComparing(c -> -c.getRank().ordinal());
 
+    public GameEngineImpl {
+        Objects.requireNonNull(game, "game must not be null");
+    }
+
     public static GameEngineImpl fromDto(final GameDto dto) {
-        return new GameEngineImpl(GameDocumentMapper.toDocument(dto));
+        return new GameEngineImpl(dto);
     }
 
     @Override
@@ -45,7 +48,7 @@ public record GameEngineImpl(Game game) implements GameEngine {
         if (trickNr < 0 || trickNr > 7) {
             throw new IllegalArgumentException("Invalid trick nr " + trickNr);
         }
-        return game.getTurns().subList(trickNr * 4, Math.min(getTurnCount(), trickNr * 4 + 4));
+        return game.turns().subList(trickNr * 4, Math.min(getTurnCount(), trickNr * 4 + 4));
     }
 
     public static Card determineTrickWinningCard(final List<Card> trick, final Suit trump) {
@@ -66,7 +69,7 @@ public record GameEngineImpl(Game game) implements GameEngine {
             throw new IllegalArgumentException("no such trick " + trickNr);
         }
         final List<Card> trick = getTrickCards(trickNr);
-        final Card winningCard = determineTrickWinningCard(trick, this.game.getTrump());
+        final Card winningCard = determineTrickWinningCard(trick, this.game.trump());
         return whoHasCard(winningCard);
     }
 
@@ -75,14 +78,15 @@ public record GameEngineImpl(Game game) implements GameEngine {
         if (isCompleted()) {
             throw new IllegalStateException("Game is already completed");
         }
-        if (game.getSay() == null) {
-            return (game.getDealer() + 1) % 4;
+        final Map<Integer, Boolean> say = game.say();
+        if (say == null) {
+            return (game.dealer() + 1) % 4;
         }
         if (isErGegaan()) {
             throw new IllegalStateException("Er is al gegaan");
         }
-        if (game.getSay().size() <= 3) {
-            return (game.getDealer() + 1 + game.getSay().size()) % 4;
+        if (say.size() <= 3) {
+            return (game.dealer() + 1 + say.size()) % 4;
         }
         throw new IllegalStateException("Draaien");
     }
@@ -92,15 +96,15 @@ public record GameEngineImpl(Game game) implements GameEngine {
         if (isCompleted()) {
             throw new IllegalStateException("Game is already completed");
         }
-        if (game.getSay() == null || !isErGegaan()) {
+        if (game.say() == null || !isErGegaan()) {
             throw new IllegalStateException("Nobody went");
         }
         final int laatsteKaart = getTurnCount() % 4;
         if (laatsteKaart != 0) {
-            return (whoHasCard(game.getTurns().getLast()) + 1) % 4;
+            return (whoHasCard(game.turns().getLast()) + 1) % 4;
         }
-        if (game.getTurns().isEmpty()) {
-            return (game.getDealer() + 1) % 4;
+        if (game.turns().isEmpty()) {
+            return (game.dealer() + 1) % 4;
         }
         final int tricksPlayedCount = calcTricksPlayed();
         return determineTrickWinningPlayer(tricksPlayedCount - 1) + getTurnCount() % 4;
@@ -113,15 +117,15 @@ public record GameEngineImpl(Game game) implements GameEngine {
 
     @Override
     public int whoHasCard(final Card card) {
-        return game.getPlayerCard().get(card);
+        return game.playerCard().get(card);
     }
 
     @Override
     public boolean isAiTurn() {
-        if (isCompleted() || game.getSay() == null || !isErGegaan() || Boolean.TRUE.equals(game.getLastTrickOpen())) {
+        if (isCompleted() || game.say() == null || !isErGegaan() || game.lastTrickOpen()) {
             return false;
         }
-        return ContractUtils.isAiPlayer(game.getPlayers().get(calcWhoHasTurn()));
+        return ContractUtils.isAiPlayer(game.players().get(calcWhoHasTurn()));
     }
 
     @Override
@@ -129,38 +133,35 @@ public record GameEngineImpl(Game game) implements GameEngine {
         if (isCompleted()) {
             return false;
         }
-        if (game.getSay() == null) {
-            game.setSay(new HashMap<>());
-        }
-        if (isErGegaan() || iedereenHeeftGezegd() || Boolean.TRUE.equals(game.getLastTrickOpen())) {
+        if (isErGegaan() || iedereenHeeftGezegd() || game.lastTrickOpen()) {
             return false;
         }
-        return ContractUtils.isAiPlayer(game.getPlayers().get(calcWhoSay()));
+        return ContractUtils.isAiPlayer(game.players().get(calcWhoSay()));
     }
 
     @Override
-    public Game getGame() {
+    public GameState getGame() {
         return game;
     }
 
     @Override
     public boolean isErGegaan() {
-        return game.getSay().containsValue(Boolean.TRUE);
+        return game.say() != null && game.say().containsValue(Boolean.TRUE);
     }
 
     @Override
     public boolean niemandIsGegaanEnIedereenHeeftGezegd() {
-        return iedereenHeeftGezegd() && !game.getSay().containsValue(Boolean.TRUE);
+        return iedereenHeeftGezegd() && !isErGegaan();
     }
 
     @Override
     public boolean iedereenHeeftGezegd() {
-        return game.getSay().size() == 4;
+        return game.say() != null && game.say().size() == 4;
     }
 
     @Override
     public int getTurnCount() {
-        return game.getTurns().size();
+        return game.turns().size();
     }
 
     @Override
@@ -170,20 +171,20 @@ public record GameEngineImpl(Game game) implements GameEngine {
 
     @Override
     public String getPartner(final String userId) {
-        final int index = game.getPlayers().indexOf(userId);
+        final int index = game.players().indexOf(userId);
         final int partnerIndex = (index + 2) % 4;
-        return game.getPlayers().get(partnerIndex);
+        return game.players().get(partnerIndex);
     }
 
     @Override
     public String getTrickWinnerId(final List<Card> currentTrick) {
-        return this.getGame().getPlayers().get(whoHasCard(determineTrickWinningCard(currentTrick, this.game.getTrump())));
+        return this.game.players().get(whoHasCard(determineTrickWinningCard(currentTrick, this.game.trump())));
     }
 
     @Override
     public int calculateTrickPoints(final int trickNr) {
         return this.getTrickCards(trickNr).stream()
-            .map(c -> c.getSuit() == this.game.getTrump() ? c.getRank().getTrumpValue() : c.getRank().getStandardValue())
+            .map(c -> c.getSuit() == this.game.trump() ? c.getRank().getTrumpValue() : c.getRank().getStandardValue())
             .reduce(0, Integer::sum) + (trickNr == 7 ? 10 : 0);
     }
 
@@ -233,7 +234,7 @@ public record GameEngineImpl(Game game) implements GameEngine {
             }
         }
 
-        final Suit trumpSuit = game.getTrump();
+        final Suit trumpSuit = game.trump();
         if (trick.stream().anyMatch(c -> c.getSuit() == trumpSuit && c.getRank() == Rank.KING)
             && trick.stream().anyMatch(c -> c.getSuit() == trumpSuit && c.getRank() == Rank.QUEEN)) {
             roem += 20;
@@ -244,7 +245,7 @@ public record GameEngineImpl(Game game) implements GameEngine {
 
     @Override
     public Boolean getErIsGegaan() {
-        return this.game.getSay().containsValue(true);
+        return isErGegaan();
     }
 
     @Override
@@ -272,13 +273,13 @@ public record GameEngineImpl(Game game) implements GameEngine {
         final Card leadingCard = trick.getFirst();
         final Suit leadingSuit = leadingCard.getSuit();
 
-        final List<Card> initialHand = game.getPlayerCard().entrySet().stream()
+        final List<Card> initialHand = game.playerCard().entrySet().stream()
             .filter(entry -> entry.getValue().equals(speler))
             .map(Map.Entry::getKey)
             .toList();
 
-        final int turnIndexOfPlayedCard = game.getTurns().indexOf(playedCard);
-        final List<Card> playedByPlayerBefore = game.getTurns().subList(0, turnIndexOfPlayedCard).stream()
+        final int turnIndexOfPlayedCard = game.turns().indexOf(playedCard);
+        final List<Card> playedByPlayerBefore = game.turns().subList(0, turnIndexOfPlayedCard).stream()
             .filter(c -> whoHasCard(c) == speler)
             .toList();
 
@@ -290,7 +291,7 @@ public record GameEngineImpl(Game game) implements GameEngine {
             return true;
         }
 
-        final Suit trumpSuit = game.getTrump();
+        final Suit trumpSuit = game.trump();
         final List<Card> trickBeforePlay = trick.subList(0, playerTurnInTrick);
 
         Integer currentWinner = null;
@@ -300,7 +301,7 @@ public record GameEngineImpl(Game game) implements GameEngine {
         }
 
         final boolean partnerIsWinning = currentWinner != null && isPartner(speler, currentWinner);
-        final boolean isRotterdams = game.getGameVariant() == GameVariant.ROTTERDAMS;
+        final boolean isRotterdams = game.gameVariant() == GameVariant.ROTTERDAMS;
 
         if (!couldFollowSuit) {
             final boolean hasTrump = handAtTimeOfPlay.stream().anyMatch(c -> c.getSuit() == trumpSuit);

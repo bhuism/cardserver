@@ -9,18 +9,23 @@ import nl.appsource.cardserver.events.EventEnvelopeCodec;
 import nl.appsource.cardserver.events.GameEventCommandCodec;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.events.RedisStreams;
+import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.connection.stream.StreamRecords;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
 @Service
 public class CommandStreamPublisher {
+
+    private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(5);
+    private static final long STREAM_MAX_LEN = 10_000L;
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final GameEventCommandCodec gameEventCommandCodec;
@@ -50,7 +55,11 @@ public class CommandStreamPublisher {
         );
         final Map<String, String> fields = gameEventCommandCodec.toStreamFields(command);
         return redisTemplate.opsForStream()
-            .add(StreamRecords.string(fields).withStreamKey(RedisStreams.GAME_EVENTS))
+            .add(
+                StreamRecords.string(fields).withStreamKey(RedisStreams.GAME_EVENTS),
+                RedisStreamCommands.XAddOptions.maxlen(STREAM_MAX_LEN).approximateTrimming(true)
+            )
+            .timeout(REDIS_TIMEOUT)
             .doOnSuccess(recordId -> log.info(
                 "Sent GameEventCommand to stream '{}': recordId={}, uuid={}, gameId={}, eventType={}",
                 RedisStreams.GAME_EVENTS,
@@ -88,7 +97,11 @@ public class CommandStreamPublisher {
         );
         final Map<String, String> fields = eventEnvelopeCodec.toStreamFields(envelope);
         return redisTemplate.opsForStream()
-            .add(StreamRecords.string(fields).withStreamKey(RedisStreams.DOMAIN_EVENTS))
+            .add(
+                StreamRecords.string(fields).withStreamKey(RedisStreams.DOMAIN_EVENTS),
+                RedisStreamCommands.XAddOptions.maxlen(STREAM_MAX_LEN).approximateTrimming(true)
+            )
+            .timeout(REDIS_TIMEOUT)
             .doOnSuccess(recordId -> log.info(
                 "Sent UserMessage to stream '{}': recordId={}, messageId={}, senderId={}, recipients={}",
                 RedisStreams.DOMAIN_EVENTS,

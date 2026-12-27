@@ -1,21 +1,18 @@
 package nl.appsource.cardserver.sse;
 
 import nl.appsource.cardserver.contracts.model.BoomDto;
-import nl.appsource.cardserver.contracts.model.Card;
 import nl.appsource.cardserver.contracts.model.GameDto;
 import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
 import nl.appsource.cardserver.contracts.model.PresenceDto;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.contracts.model.UserMessageDto;
+import nl.appsource.cardserver.contracts.util.GameVisibilitySanitizer;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.AuthorizationPredicates;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 @Component
 public class SseEventFilterAndSanitizer {
@@ -49,20 +46,8 @@ public class SseEventFilterAndSanitizer {
         if (!AuthorizationPredicates.isPlayerInGame(playerId, game.players(), game.creator())) {
             return Optional.empty();
         }
-        if (game.completed()) {
-            return Optional.of(envelope);
-        }
-        final int playerIndex = game.players().indexOf(playerId);
-        final Set<Card> playedCards = Set.copyOf(game.turns());
-        final Map<Card, Integer> visibleCards = new LinkedHashMap<>();
-        for (final Map.Entry<Card, Integer> entry : game.playerCard().entrySet()) {
-            final boolean ownedByRequester = playerIndex >= 0 && Integer.valueOf(playerIndex).equals(entry.getValue());
-            final boolean alreadyPlayed = playedCards.contains(entry.getKey());
-            if (ownedByRequester || alreadyPlayed) {
-                visibleCards.put(entry.getKey(), entry.getValue());
-            }
-        }
-        return Optional.of(envelope.withPayload(game.withPlayerCard(visibleCards)));
+        final GameDto sanitized = GameVisibilitySanitizer.sanitize(game, playerId);
+        return Optional.of(sanitized == game ? envelope : envelope.withPayload(sanitized));
     }
 
     private Optional<EventEnvelope<?>> filterBoom(final EventEnvelope<?> envelope, final String playerId) {

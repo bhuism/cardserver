@@ -4,7 +4,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
@@ -12,8 +16,10 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Configuration
@@ -57,6 +63,20 @@ public class StatelessResourceServerSecurityConfig {
             .requestCache(ServerHttpSecurity.RequestCacheSpec::disable)
             .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
             .cors(cors -> cors.configurationSource(corsConfigurationSource(properties)))
+            .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint((exchange, ex) -> writeProblemDetail(
+                    exchange,
+                    HttpStatus.UNAUTHORIZED,
+                    "Unauthorized",
+                    "Authentication is required to access this resource"
+                ))
+                .accessDeniedHandler((exchange, ex) -> writeProblemDetail(
+                    exchange,
+                    HttpStatus.FORBIDDEN,
+                    "Forbidden",
+                    "Access denied"
+                ))
+            )
             .authorizeExchange(exchanges -> {
                 if (publicPaths.length > 0) {
                     exchanges.pathMatchers(HttpMethod.GET, publicPaths).permitAll();
@@ -67,6 +87,34 @@ public class StatelessResourceServerSecurityConfig {
             })
             .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
             .build();
+    }
+
+    private static Mono<Void> writeProblemDetail(
+        final ServerWebExchange exchange,
+        final HttpStatus status,
+        final String title,
+        final String detail
+    ) {
+        final ServerHttpResponse response = exchange.getResponse();
+        if (response.isCommitted()) {
+            return Mono.empty();
+        }
+        response.setStatusCode(status);
+        response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        final String instance = escapeJson(exchange.getRequest().getPath().value());
+        final String body = "{\"type\":\"about:blank\",\"title\":\"" + escapeJson(title)
+            + "\",\"status\":" + status.value()
+            + ",\"detail\":\"" + escapeJson(detail)
+            + "\",\"instance\":\"" + instance + "\"}";
+        final DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
+        return response.writeWith(Mono.just(buffer));
+    }
+
+    private static String escapeJson(final String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private CorsConfigurationSource corsConfigurationSource(final CardserverSecurityProperties properties) {

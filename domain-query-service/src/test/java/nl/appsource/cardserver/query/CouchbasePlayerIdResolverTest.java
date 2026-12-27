@@ -65,34 +65,4 @@ class CouchbasePlayerIdResolverTest {
 
         verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub", "cb-user-2");
     }
-
-    @Test
-    void warmCachePopulatesSubjectToDocumentIdEntriesFromCouchbase() {
-        final User legacyUser = new User();
-        legacyUser.setId("legacy-doc-1");
-        legacyUser.setSubject("kc-sub-1");
-
-        final User duplicateSubUser = new User();
-        duplicateSubUser.setId("kc-sub-1");
-        duplicateSubUser.setSubject("kc-sub-1");
-
-        final User directUser = new User();
-        directUser.setId("kc-sub-2");
-        directUser.setSubject("kc-sub-2");
-
-        final User aiUser = new User();
-        aiUser.setId("ai-user-1");
-
-        when(userRepository.findAll()).thenReturn(Flux.just(legacyUser, duplicateSubUser, directUser, aiUser));
-        when(hashOps.put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "legacy-doc-1")).thenReturn(Mono.just(true));
-        when(hashOps.putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2")).thenReturn(Mono.just(true));
-
-        StepVerifier.create(resolver.warmCache())
-            .expectNext(2L)
-            .verifyComplete();
-
-        verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "legacy-doc-1");
-        verify(hashOps).putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-2", "kc-sub-2");
-        verify(hashOps, never()).putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-1", "kc-sub-1");
-    }
 }
