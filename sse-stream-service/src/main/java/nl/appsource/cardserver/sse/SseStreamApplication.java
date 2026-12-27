@@ -1,12 +1,17 @@
 package nl.appsource.cardserver.sse;
 
+import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.security.StatelessResourceServerSecurityConfig;
 import nl.appsource.cardserver.webflux.WebFluxCommonConfig;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 
+@Slf4j
 @SpringBootApplication
 @EnableConfigurationProperties(SseStreamProperties.class)
 @Import({
@@ -17,5 +22,19 @@ public class SseStreamApplication {
 
     public static void main(final String[] args) {
         SpringApplication.run(SseStreamApplication.class, args);
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady(final ApplicationReadyEvent event) {
+        final String appName = event.getApplicationContext().getEnvironment()
+            .getProperty("spring.application.name", "sse-stream-service");
+        log.info("{} startup finished", appName);
+    }
+
+    @EventListener(ContextClosedEvent.class)
+    public void onContextClosed(final ContextClosedEvent event) {
+        final String appName = event.getApplicationContext().getEnvironment()
+            .getProperty("spring.application.name", "sse-stream-service");
+        log.info("{} shutting down", appName);
     }
 }

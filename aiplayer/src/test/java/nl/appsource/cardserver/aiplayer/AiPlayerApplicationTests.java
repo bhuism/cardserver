@@ -12,6 +12,9 @@ import nl.appsource.cardserver.events.EventEnvelopeCodec;
 import nl.appsource.cardserver.events.GameEventCommandCodec;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -37,6 +40,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AiPlayerApplicationTests {
 
     @Test
@@ -113,7 +117,7 @@ class AiPlayerApplicationTests {
     }
 
     @Test
-    void mainStartsAndStopsWhenContextCloses() throws Exception {
+    void mainStartsAndStopsWhenContextCloses(final CapturedOutput output) throws Exception {
         final java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
         final Thread mainThread = new Thread(() -> {
             AiPlayerApplication.main(new String[]{
@@ -137,10 +141,12 @@ class AiPlayerApplicationTests {
         org.junit.jupiter.api.Assertions.assertTrue(mainThread.isAlive());
         org.junit.jupiter.api.Assertions.assertTrue(AiPlayerApplication.isRunning());
         org.junit.jupiter.api.Assertions.assertFalse(finished.get());
+        org.junit.jupiter.api.Assertions.assertTrue(output.getOut().contains("aiplayer startup finished"));
 
         // Interrupting or closing unblocks main
         AiPlayerApplication.stop();
         mainThread.join(3000);
         org.junit.jupiter.api.Assertions.assertFalse(mainThread.isAlive());
+        org.junit.jupiter.api.Assertions.assertTrue(output.getOut().contains("aiplayer shutting down"));
     }
 }
