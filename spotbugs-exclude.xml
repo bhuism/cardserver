@@ -27,4 +27,10 @@
         <Class name="nl.appsource.cardserver.api.controller.GameController" />
         <Bug pattern="BX_UNBOXING_IMMEDIATELY_REBOXED" />
     </Match>
+    <Match>
+        <Or>
+            <Class name="~.*\$\$SpringCGLIB\$\$.*" />
+            <Class name="~.*__.*" />
+        </Or>
+    </Match>
 </FindBugsFilter>

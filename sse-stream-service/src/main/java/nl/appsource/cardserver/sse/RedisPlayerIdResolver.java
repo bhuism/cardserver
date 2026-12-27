@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
@@ -22,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 @Primary
 @Component
+@RegisterReflectionForBinding(RedisPlayerIdResolver.UserIdResponse.class)
 public class RedisPlayerIdResolver implements PlayerIdResolver {
 
     private static final Duration QUERY_FALLBACK_TIMEOUT = Duration.ofSeconds(3);
@@ -147,6 +149,6 @@ public class RedisPlayerIdResolver implements PlayerIdResolver {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record UserIdResponse(String id) {
+    record UserIdResponse(String id) {
     }
 }

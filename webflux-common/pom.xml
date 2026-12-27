@@ -11,6 +11,7 @@
     <artifactId>webflux-common</artifactId>
 
     <properties>
+        <spring-boot.aot.skip>true</spring-boot.aot.skip>
         <spring-boot.build-image.skip>true</spring-boot.build-image.skip>
         <spring-boot.repackage.skip>true</spring-boot.repackage.skip>
         <git-commit-id.skip>true</git-commit-id.skip>
