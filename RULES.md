@@ -31,9 +31,9 @@ sessionId: session-261218-112831-1oog
 
 | Service | Role | Exposure | Backing Stores / Streams |
 | --- | --- | --- | --- |
-| `domain-command-service` | Mutating HTTP API (commands) | HTTP `:8081` | Couchbase (write), Redis (`cardserver:game-events`, `cardserver:domain-events`, `cardserver:user-subject-to-id`) |
-| `domain-query-service` | Read-only HTTP API & resync snapshots | HTTP `:8082` | Couchbase (read), Redis (`cardserver:user-subject-to-id`) |
-| `sse-stream-service` | Real-time per-player SSE delivery | HTTP `:8083` | Redis only (`cardserver:domain-events`, `cardserver:sse:*`, `cardserver:user-subject-to-id`) + fallback HTTP call to `domain-query-service`; **no Couchbase** |
+| `domain-command-service` | Mutating HTTP API (commands) | HTTP `:8081` (Actuator `:9081`) | Couchbase (write), Redis (`cardserver:game-events`, `cardserver:domain-events`, `cardserver:user-subject-to-id`) |
+| `domain-query-service` | Read-only HTTP API & resync snapshots | HTTP `:8082` (Actuator `:9082`) | Couchbase (read), Redis (`cardserver:user-subject-to-id`) |
+| `sse-stream-service` | Real-time per-player SSE delivery | HTTP `:8083` (Actuator `:9083`) | Redis only (`cardserver:domain-events`, `cardserver:sse:*`, `cardserver:user-subject-to-id`) + fallback HTTP call to `domain-query-service`; **no Couchbase** |
 | `cdc-publisher-service` | Couchbase DCP -> Redis Stream CDC publisher | Background worker (Actuator `:8084`) | Couchbase DCP, Redis (`cardserver:domain-events`) |
 | `gameengine` | Klaverjas rules execution & state transitions | Background worker (Actuator `:8085`) | Redis (`cardserver:game-events` group `gameengine-group`, `cardserver:game-events:dlq`, `cardserver:domain-events`), Couchbase (locked read/write) |
 | `aiplayer` | Automated AI bidding & card play | Background worker (Actuator `:8086`) | Redis only (`cardserver:domain-events` group `aiplayer-group`, `cardserver:domain-events:aiplayer-dlq`, `cardserver:game-events`); **no Couchbase** |
@@ -60,7 +60,7 @@ sessionId: session-261218-112831-1oog
 ### 4.1 Authentication & Authorization
 1. Every HTTP service validates Keycloak JWTs locally against the configured `issuer-uri` / `jwk-set-uri`.
 2. `realm_access.roles` and `resource_access.<client>.roles` map to Spring Security `ROLE_*` authorities.
-3. All `/api/v1/**` endpoints require authentication; only explicitly configured public `GET` paths (e.g., `/actuator/health/**`, `/schema/**`, `/version.json`) and `OPTIONS` preflight requests are permitted without a token; all other paths are denied by default.
+3. All `/api/v1/**` endpoints require authentication; only explicitly configured public `GET` paths (e.g., `/schema/**`, `/version.json`) and `OPTIONS` preflight requests are permitted without a token on the business port; all other paths (including `/actuator/**`) are denied by default. Actuator endpoints are served on a separate internal management port (`9081`–`9083`).
 4. CORS exposes `CardServerVersion` and `X-SSE-Session-Id`.
 
 ### 4.2 Command Operations (`domain-command-service`)
@@ -126,7 +126,7 @@ Enforced consistently at `domain-command-service` (command responses), `domain-q
 - **Standardized Error Format:** All HTTP error responses MUST conform to RFC 7807 `ProblemDetail` (`application/problem+json`), including validation errors, authorization failures, and optimistic locking conflicts (`409 Conflict`).
 - **Code Quality & Runtime:** All modules target Java 25 / Spring Boot 4 and MUST pass Maven Checkstyle (`checkstyle.xml`), SpotBugs (`spotbugs-exclude.xml`), and automated test suites.
 - **Observability & Diagnostics:**
-  - All HTTP services and background workers expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness`) probes (backed by custom `ReactiveHealthIndicator`s on workers), and HTTP services include the `CardServerVersion` Git commit header on responses.
+  - All HTTP services and background workers expose Spring Boot Actuator liveness (`/actuator/health/liveness`) and readiness (`/actuator/health/readiness`) probes on dedicated internal management/actuator ports (`9081`–`9083` for HTTP services, `8084`–`8086` for workers, backed by custom `ReactiveHealthIndicator`s on workers), and HTTP services include the `CardServerVersion` Git commit header on responses.
 - **Zero-Downtime Deployment & Container Hardening:**
   - Microservices MUST support zero-downtime redeployments in Kubernetes (`RollingUpdate` with `maxUnavailable: 0`, `maxSurge: 1`, `replicas >= 2`, `PodDisruptionBudget` with `minAvailable: 1`, and node `topologySpreadConstraints`).
   - SSE ingress MUST disable proxy buffering (`proxy-buffering: "off"`) and configure extended read/send timeouts.

@@ -151,4 +151,18 @@ class CommandControllersTest {
                 assertThat(body).doesNotContain("operationId: getGames");
             });
     }
+
+    @Test
+    void actuatorEndpointsAreDeniedOnBusinessPort() {
+        webTestClient.get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isUnauthorized();
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isForbidden();
+    }
 }

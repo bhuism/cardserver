@@ -20,7 +20,6 @@ public class CardserverSecurityProperties {
         "/index.html",
         "/favicon.ico",
         "/logo192.png",
-        "/actuator/**",
         "/version.json",
         "/schema/**"
     );

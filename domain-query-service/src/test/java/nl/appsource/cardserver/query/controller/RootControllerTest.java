@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
 
 @WebFluxTest(controllers = {RootController.class, VersionController.class})
@@ -57,6 +58,7 @@ class RootControllerTest {
                 assertThat(body).contains("viewSpec('/schema/command-api.yaml'");
                 assertThat(body).contains("viewSpec('/schema/stream-api.yaml'");
                 assertThat(body).doesNotContain("target=\"_blank\">View</a>");
+                assertThat(body).doesNotContain("/actuator/health");
                 assertThat(body).contains("Generate React Clients");
                 assertThat(body).contains("npx @openapitools/openapi-generator-cli");
                 assertThat(body).contains("openapi-typescript");
@@ -119,5 +121,19 @@ class RootControllerTest {
             .expectHeader().contentType(MediaType.IMAGE_PNG)
             .expectBody()
             .consumeWith(result -> assertThat(result.getResponseBody()).isNotNull().isNotEmpty());
+    }
+
+    @Test
+    void actuatorEndpointsAreDeniedOnBusinessPort() {
+        webTestClient.get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isUnauthorized();
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isForbidden();
     }
 }

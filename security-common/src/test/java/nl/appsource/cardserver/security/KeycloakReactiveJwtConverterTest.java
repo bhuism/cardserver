@@ -129,4 +129,12 @@ class KeycloakReactiveJwtConverterTest {
             .verifyComplete();
         assertEquals(1, calls.get());
     }
+
+    @Test
+    void defaultPublicPathsExcludeActuatorEndpoints() {
+        final CardserverSecurityProperties properties = new CardserverSecurityProperties();
+        assertFalse(properties.getPublicPaths().contains("/actuator/**"));
+        assertTrue(properties.getPublicPaths().contains("/version.json"));
+        assertTrue(properties.getPublicPaths().contains("/schema/**"));
+    }
 }

@@ -3,6 +3,7 @@ package nl.appsource.cardserver.sse;
 import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
@@ -32,10 +33,18 @@ class SseStreamApplicationContextTest {
     @Autowired
     private PresenceEventPublisher presenceEventPublisher;
 
+    @Value("${server.port}")
+    private int serverPort;
+
+    @Value("${management.server.port}")
+    private int managementServerPort;
+
     @Test
     void contextLoadsAndWiresRedisPlayerIdResolverWithoutWebClientBuilderBean() {
         assertThat(playerIdResolver).isInstanceOf(RedisPlayerIdResolver.class);
         assertThat(sseSessionStore).isInstanceOf(RedisSseSessionStore.class);
         assertThat(presenceEventPublisher).isInstanceOf(RedisPresenceEventPublisher.class);
+        assertThat(serverPort).isEqualTo(8083);
+        assertThat(managementServerPort).isEqualTo(9083);
     }
 }

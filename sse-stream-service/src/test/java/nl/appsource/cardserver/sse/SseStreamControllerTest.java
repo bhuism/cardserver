@@ -442,7 +442,7 @@ class SseStreamControllerTest {
         assertEquals("no-cache", sseExchange.getResponse().getHeaders().getCacheControl());
 
         final MockServerWebExchange otherExchange = MockServerWebExchange.from(
-            MockServerHttpRequest.get("/actuator/health").build()
+            MockServerHttpRequest.get(SseStreamApi.PATH_GET_SSE_SESSIONS).build()
         );
         StepVerifier.create(filter.filter(otherExchange, ex -> Mono.empty())).verifyComplete();
         assertNull(otherExchange.getResponse().getHeaders().getFirst(SseResponseHeadersWebFilter.X_ACCEL_BUFFERING_HEADER));

@@ -30,3 +30,16 @@ cardserver:
     player-sessions-key-prefix: "cardserver:sse:player-sessions:"
     session-ttl: 30m
     session-disconnect-ttl: 5m
+
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:9083}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized

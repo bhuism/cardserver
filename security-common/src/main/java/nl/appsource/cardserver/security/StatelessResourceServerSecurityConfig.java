@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -13,12 +14,14 @@ import org.springframework.security.config.annotation.web.reactive.EnableWebFlux
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -53,9 +56,11 @@ public class StatelessResourceServerSecurityConfig {
     public SecurityWebFilterChain statelessSecurityWebFilterChain(
         final ServerHttpSecurity http,
         final CardserverSecurityProperties properties,
-        final KeycloakReactiveJwtConverter jwtConverter
+        final KeycloakReactiveJwtConverter jwtConverter,
+        final Environment environment
     ) {
         final String[] publicPaths = properties.getPublicPaths().toArray(String[]::new);
+        final ServerWebExchangeMatcher managementActuatorMatcher = managementActuatorMatcher(environment);
         return http
             .csrf(ServerHttpSecurity.CsrfSpec::disable)
             .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
@@ -78,6 +83,7 @@ public class StatelessResourceServerSecurityConfig {
                 ))
             )
             .authorizeExchange(exchanges -> {
+                exchanges.matchers(managementActuatorMatcher).permitAll();
                 if (publicPaths.length > 0) {
                     exchanges.pathMatchers(HttpMethod.GET, publicPaths).permitAll();
                 }
@@ -87,6 +93,27 @@ public class StatelessResourceServerSecurityConfig {
             })
             .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
             .build();
+    }
+
+    private static ServerWebExchangeMatcher managementActuatorMatcher(final Environment environment) {
+        return exchange -> {
+            final InetSocketAddress localAddress = exchange.getRequest().getLocalAddress();
+            final Integer managementPort = environment.getProperty("local.management.port", Integer.class);
+            final Integer serverPort = environment.getProperty("local.server.port", Integer.class);
+            final HttpMethod method = exchange.getRequest().getMethod();
+            final String path = exchange.getRequest().getPath().value();
+            final boolean isReadMethod = HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method);
+            final boolean isActuatorPath = "/actuator".equals(path) || path.startsWith("/actuator/");
+            if (localAddress != null
+                && managementPort != null
+                && localAddress.getPort() == managementPort
+                && !managementPort.equals(serverPort)
+                && isReadMethod
+                && isActuatorPath) {
+                return ServerWebExchangeMatcher.MatchResult.match();
+            }
+            return ServerWebExchangeMatcher.MatchResult.notMatch();
+        };
     }
 
     private static Mono<Void> writeProblemDetail(

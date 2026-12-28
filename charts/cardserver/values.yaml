@@ -166,6 +166,7 @@ controllers:
           startup:
             enabled: true
             type: HTTP
+            port: 9081
             path: /actuator/health/liveness
             spec:
               failureThreshold: 30
@@ -173,10 +174,12 @@ controllers:
           liveness:
             enabled: true
             type: HTTP
+            port: 9081
             path: /actuator/health/liveness
           readiness:
             enabled: true
             type: HTTP
+            port: 9081
             path: /actuator/health/readiness
         resources: {}
 
@@ -214,6 +217,7 @@ controllers:
           startup:
             enabled: true
             type: HTTP
+            port: 9082
             path: /actuator/health/liveness
             spec:
               failureThreshold: 30
@@ -221,10 +225,12 @@ controllers:
           liveness:
             enabled: true
             type: HTTP
+            port: 9082
             path: /actuator/health/liveness
           readiness:
             enabled: true
             type: HTTP
+            port: 9082
             path: /actuator/health/readiness
         resources: {}
 
@@ -313,6 +319,7 @@ controllers:
           startup:
             enabled: true
             type: HTTP
+            port: 9083
             path: /actuator/health/liveness
             spec:
               failureThreshold: 30
@@ -320,10 +327,12 @@ controllers:
           liveness:
             enabled: true
             type: HTTP
+            port: 9083
             path: /actuator/health/liveness
           readiness:
             enabled: true
             type: HTTP
+            port: 9083
             path: /actuator/health/readiness
         resources: {}
 
@@ -336,16 +345,22 @@ service:
     ports:
       http:
         port: 8081
+      management:
+        port: 9081
   domain-query-service:
     controller: domain-query-service
     ports:
       http:
         port: 8082
+      management:
+        port: 9082
   sse-stream-service:
     controller: sse-stream-service
     ports:
       http:
         port: 8083
+      management:
+        port: 9083
 
 # -- Kubernetes Gateway API HTTPRoute configuration
 # Routes CQRS commands (POST/PUT/DELETE) to domain-command-service, SSE streams to sse-stream-service,
@@ -453,7 +468,7 @@ serviceMonitor:
     service:
       identifier: domain-command-service
     endpoints:
-      - port: http
+      - port: management
         scheme: http
         path: /actuator/prometheus
         interval: 1m

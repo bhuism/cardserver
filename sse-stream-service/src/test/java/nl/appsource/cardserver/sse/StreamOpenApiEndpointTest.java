@@ -118,4 +118,18 @@ class StreamOpenApiEndpointTest {
             .jsonPath("$[0].lastEventId").isEqualTo("100-0")
             .jsonPath("$[0].status").isEqualTo("ACTIVE");
     }
+
+    @Test
+    void actuatorEndpointsAreDeniedOnBusinessPort() {
+        webTestClient.get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isUnauthorized();
+
+        webTestClient.mutateWith(mockJwt())
+            .get()
+            .uri("/actuator/health")
+            .exchange()
+            .expectStatus().isForbidden();
+    }
 }
