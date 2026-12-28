@@ -56,11 +56,9 @@ The `values.yaml` file exposes configuration options for the suite:
 | `COUCHBASE_USERNAME` | Couchbase credentials username | `cardserver` |
 | `COUCHBASE_PASSWORD` | Couchbase credentials password | `cardserver` |
 
-### Ingress (`ingress.main`)
+### Routing (Gateway API `HTTPRoute`)
 
-The Cardserver suite uses a standard Kubernetes `Ingress` (`networking.k8s.io/v1`, `ingress.main`, enabled by default with `className: nginx-external`) to expose HTTP services under `api.klaversjassen.nl`:
-- `/api/v1/stream` and `/schema/stream-api.yaml` → `sse-stream-service`
-- `/api/v1/auth`, `/api/v1/feedback`, and `/schema/command-api.yaml` → `domain-command-service`
-- `/api/v1/resync`, `/version.json`, `/schema/query-api.yaml`, and fallback `/` → `domain-query-service`
-
-Note: Standard Kubernetes `Ingress` matches by host and path only (not HTTP method). Shared CQRS paths (`/api/v1/games`, `/api/v1/booms`, `/api/v1/users`) fall through to `domain-query-service` unless separate subdomains or Gateway API `HTTPRoute` are used.
+The Cardserver suite uses a Kubernetes Gateway API `HTTPRoute` (`route.main`, enabled by default, attached to `external-gateway` in `default`) to expose all HTTP services under `api.klaversjassen.nl`:
+- `/api/v1/stream` (timeouts disabled for SSE) and `/schema/stream-api.yaml` → `sse-stream-service`
+- `/api/v1/auth`, `/api/v1/feedback`, `/api/v1/users/me/preferences`, `/api/v1/users/messages`, `/schema/command-api.yaml`, and all `POST`/`PUT`/`DELETE` requests under `/api/v1/` → `domain-command-service`
+- `/schema/query-api.yaml` and remaining `GET`/public routes (`/`) → `domain-query-service`
