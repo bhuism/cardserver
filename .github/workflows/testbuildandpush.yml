@@ -1,8 +1,6 @@
 name: CardServer
 
 env:
-  JVM_IMAGE_MODULES: cdc-publisher-service domain-command-service domain-query-service gameengine
-  NATIVE_IMAGE_MODULES: sse-stream-service aiplayer
   IMAGE_MODULES: cdc-publisher-service domain-command-service domain-query-service sse-stream-service gameengine aiplayer
 
 on:
@@ -60,13 +58,9 @@ jobs:
         run: |
           mvn -B -ntp -T 1C clean test
 
-      - name: Build JVM images
+      - name: Build images
         run: |
-          mvn -B -ntp -T 1C install spring-boot:build-image -DskipTests -pl "${JVM_IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:${{ github.sha }}-${{ matrix.arch }}'
-
-      - name: Build native images
-        run: |
-          mvn -B -ntp -Pnative install spring-boot:build-image -DskipTests -pl "${NATIVE_IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:${{ github.sha }}-${{ matrix.arch }}'
+          mvn -B -ntp -T 1C install spring-boot:build-image -DskipTests -pl "${IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:${{ github.sha }}-${{ matrix.arch }}'
 
       - name: Code quality
         if: matrix.arch == 'amd64'
