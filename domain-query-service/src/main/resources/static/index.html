@@ -754,6 +754,13 @@ npx @openapitools/openapi-generator-cli generate \
   -i https://api.klaversjassen.nl/schema/command-api.yaml \
   -g typescript-fetch \
   -o ./src/api/command \
+  --additional-properties=supportsES6=true,typescriptThreePlus=true
+
+# Generate Stream Client (SSE &amp; Sessions)
+npx @openapitools/openapi-generator-cli generate \
+  -i https://api.klaversjassen.nl/schema/stream-api.yaml \
+  -g typescript-fetch \
+  -o ./src/api/stream \
   --additional-properties=supportsES6=true,typescriptThreePlus=true</code></pre>
         </div>
       </div>
@@ -771,9 +778,10 @@ npx @openapitools/openapi-generator-cli generate \
           <pre><code># 1. Install openapi-fetch
 npm install openapi-fetch
 
-# 2. Generate TypeScript definitions for Query and Command contracts
+# 2. Generate TypeScript definitions for Query, Command, and Stream contracts
 npx openapi-typescript https://api.klaversjassen.nl/schema/query-api.yaml -o ./src/api/query.d.ts
-npx openapi-typescript https://api.klaversjassen.nl/schema/command-api.yaml -o ./src/api/command.d.ts</code></pre>
+npx openapi-typescript https://api.klaversjassen.nl/schema/command-api.yaml -o ./src/api/command.d.ts
+npx openapi-typescript https://api.klaversjassen.nl/schema/stream-api.yaml -o ./src/api/stream.d.ts</code></pre>
         </div>
       </div>
 
@@ -795,6 +803,11 @@ npx orval --input https://api.klaversjassen.nl/schema/query-api.yaml \
 # Generate Command Mutations
 npx orval --input https://api.klaversjassen.nl/schema/command-api.yaml \
   --output ./src/api/command.ts \
+  --client react-query
+
+# Generate Stream Hooks
+npx orval --input https://api.klaversjassen.nl/schema/stream-api.yaml \
+  --output ./src/api/stream.ts \
   --client react-query</code></pre>
         </div>
       </div>
@@ -809,10 +822,23 @@ npx orval --input https://api.klaversjassen.nl/schema/command-api.yaml \
             <span>Terminal (bash)</span>
             <button class="copy-btn" onclick="copyCode(this)">Copy</button>
           </div>
-          <pre><code>npx @rtk-query/codegen-openapi generate \
+          <pre><code># Generate Query Endpoints
+npx @rtk-query/codegen-openapi generate \
   --schema https://api.klaversjassen.nl/schema/query-api.yaml \
   --outputFile ./src/api/queryApi.ts \
-  --endpointPrefix query</code></pre>
+  --endpointPrefix query
+
+# Generate Command Endpoints
+npx @rtk-query/codegen-openapi generate \
+  --schema https://api.klaversjassen.nl/schema/command-api.yaml \
+  --outputFile ./src/api/commandApi.ts \
+  --endpointPrefix command
+
+# Generate Stream Endpoints
+npx @rtk-query/codegen-openapi generate \
+  --schema https://api.klaversjassen.nl/schema/stream-api.yaml \
+  --outputFile ./src/api/streamApi.ts \
+  --endpointPrefix stream</code></pre>
         </div>
       </div>
 
@@ -824,24 +850,29 @@ npx orval --input https://api.klaversjassen.nl/schema/command-api.yaml \
             <span>src/api/client.ts (TypeScript)</span>
             <button class="copy-btn" onclick="copyCode(this)">Copy</button>
           </div>
-          <pre><code>import { Configuration, GamesApi, ResyncApi } from './query';
-import { GamesApi as CommandGamesApi, AuthApi } from './command';
+          <pre><code>import { Configuration as QueryConfiguration, GameQueryApi, ResyncApi } from './query';
+import { Configuration as CommandConfiguration, GameCommandApi, AuthCommandApi } from './command';
+import { Configuration as StreamConfiguration, SseStreamApi } from './stream';
 
 export function createCardserverClient(keycloakToken: string) {
-  const config = new Configuration({
+  const configParams = {
     basePath: 'https://api.klaversjassen.nl',
     accessToken: keycloakToken,
-  });
+  };
+  const queryConfig = new QueryConfiguration(configParams);
+  const commandConfig = new CommandConfiguration(configParams);
+  const streamConfig = new StreamConfiguration(configParams);
 
   return {
     queries: {
-      games: new GamesApi(config),
-      resync: new ResyncApi(config),
+      games: new GameQueryApi(queryConfig),
+      resync: new ResyncApi(queryConfig),
     },
     commands: {
-      games: new CommandGamesApi(config),
-      auth: new AuthApi(config),
+      games: new GameCommandApi(commandConfig),
+      auth: new AuthCommandApi(commandConfig),
     },
+    stream: new SseStreamApi(streamConfig),
   };
 }</code></pre>
         </div>

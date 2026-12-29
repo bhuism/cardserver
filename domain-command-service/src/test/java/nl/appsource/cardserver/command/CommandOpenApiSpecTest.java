@@ -4,6 +4,7 @@ import nl.appsource.cardserver.webflux.OpenApiSchemaProvider;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +18,10 @@ class CommandOpenApiSpecTest {
         final Map<String, Object> spec = yaml.load(new OpenApiSchemaProvider().getSchema("command-api.yaml"));
 
         assertThat(spec.get("openapi")).isEqualTo("3.0.3");
+        final List<Map<String, Object>> servers = (List<Map<String, Object>>) spec.get("servers");
+        assertThat(servers)
+            .extracting(server -> server.get("url"))
+            .containsExactly("https://api.klaversjassen.nl", "http://localhost:8081");
         final Map<String, Map<String, Map<String, Object>>> paths =
             (Map<String, Map<String, Map<String, Object>>>) spec.get("paths");
 

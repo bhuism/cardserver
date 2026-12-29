@@ -99,9 +99,13 @@ public final class OpenApiSchemaProvider {
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> serviceServers(final Map<String, Object> source, final ServiceSpec service) {
-        final String expectedUrl = "http://localhost:" + service.port();
+        final String localUrl = "http://localhost:" + service.port();
         return ((List<Map<String, Object>>) source.get("servers")).stream()
-            .filter(server -> expectedUrl.equals(server.get("url")))
+            .filter(server -> {
+                final Object url = server.get("url");
+                return url instanceof String serverUrl
+                    && (!serverUrl.startsWith("http://localhost:") || localUrl.equals(serverUrl));
+            })
             .toList();
     }
 

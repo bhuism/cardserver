@@ -64,6 +64,15 @@ class RootControllerTest {
                 assertThat(body).contains("openapi-typescript");
                 assertThat(body).contains("orval");
                 assertThat(body).contains("RTK Query");
+                assertThat(body).contains("https://api.klaversjassen.nl/schema/query-api.yaml");
+                assertThat(body).contains("https://api.klaversjassen.nl/schema/command-api.yaml");
+                assertThat(body).contains("https://api.klaversjassen.nl/schema/stream-api.yaml");
+                assertThat(body).contains("--endpointPrefix command");
+                assertThat(body).contains("--endpointPrefix stream");
+                assertThat(body).contains("GameQueryApi");
+                assertThat(body).contains("GameCommandApi");
+                assertThat(body).contains("AuthCommandApi");
+                assertThat(body).contains("SseStreamApi");
             });
     }
 

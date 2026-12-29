@@ -7,6 +7,8 @@ info:
     (`domain-command-service`, `domain-query-service`, and `sse-stream-service`).
     All `/api/v1/**` endpoints require a Keycloak OIDC/OAuth2 Bearer JWT.
 servers:
+  - url: https://api.klaversjassen.nl
+    description: Production API Gateway
   - url: http://localhost:8081
     description: domain-command-service (local)
   - url: http://localhost:8082
