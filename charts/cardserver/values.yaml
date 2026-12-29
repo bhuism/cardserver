@@ -436,6 +436,34 @@ ingress:
       - secretName: api.klaversjassen.nl
         hosts:
           - api.klaversjassen.nl
+  command:
+    enabled: true
+    className: nginx-external
+    annotations:
+      nginx.ingress.kubernetes.io/use-regex: "true"
+    hosts:
+      - host: api.klaversjassen.nl
+        paths:
+          # Command-only endpoints with path parameters (regex matching)
+          - path: /api/v1/games/[^/]+/events$
+            pathType: ImplementationSpecific
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /api/v1/booms/[^/]+/play$
+            pathType: ImplementationSpecific
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /api/v1/users/me/invites/[^/]+$
+            pathType: ImplementationSpecific
+            service:
+              identifier: domain-command-service
+              port: http
+    tls:
+      - secretName: api.klaversjassen.nl
+        hosts:
+          - api.klaversjassen.nl
   stream:
     enabled: true
     className: nginx-external
