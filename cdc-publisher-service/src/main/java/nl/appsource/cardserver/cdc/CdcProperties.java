@@ -3,6 +3,8 @@ package nl.appsource.cardserver.cdc;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+
 @ConfigurationProperties(prefix = "cardserver.cdc")
 public class CdcProperties {
 
@@ -15,6 +17,14 @@ public class CdcProperties {
     private long maxStreamLength = 10_000L;
     private boolean emitResyncOnStartup = true;
     private int flowControlBufferSize = 10 * 1024 * 1024;
+    private boolean leaderElectionEnabled = true;
+    private String leaderLockKey = RedisStreams.CDC_LEADER_LOCK_KEY;
+    private Duration leaderLeaseTtl = Duration.ofSeconds(15);
+    private Duration leaderRenewInterval = Duration.ofSeconds(5);
+    private boolean checkpointEnabled = true;
+    private String checkpointKey = RedisStreams.CDC_DCP_CHECKPOINT_KEY;
+    private Duration checkpointInterval = Duration.ofSeconds(5);
+    private Duration checkpointTtl = Duration.ofDays(7);
 
     public boolean isEnabled() {
         return enabled;
@@ -94,5 +104,69 @@ public class CdcProperties {
 
     public void setFlowControlBufferBytes(final int value) {
         this.flowControlBufferSize = value;
+    }
+
+    public boolean isLeaderElectionEnabled() {
+        return leaderElectionEnabled;
+    }
+
+    public void setLeaderElectionEnabled(final boolean value) {
+        this.leaderElectionEnabled = value;
+    }
+
+    public String getLeaderLockKey() {
+        return leaderLockKey;
+    }
+
+    public void setLeaderLockKey(final String value) {
+        this.leaderLockKey = value;
+    }
+
+    public Duration getLeaderLeaseTtl() {
+        return leaderLeaseTtl;
+    }
+
+    public void setLeaderLeaseTtl(final Duration value) {
+        this.leaderLeaseTtl = value;
+    }
+
+    public Duration getLeaderRenewInterval() {
+        return leaderRenewInterval;
+    }
+
+    public void setLeaderRenewInterval(final Duration value) {
+        this.leaderRenewInterval = value;
+    }
+
+    public boolean isCheckpointEnabled() {
+        return checkpointEnabled;
+    }
+
+    public void setCheckpointEnabled(final boolean value) {
+        this.checkpointEnabled = value;
+    }
+
+    public String getCheckpointKey() {
+        return checkpointKey;
+    }
+
+    public void setCheckpointKey(final String value) {
+        this.checkpointKey = value;
+    }
+
+    public Duration getCheckpointInterval() {
+        return checkpointInterval;
+    }
+
+    public void setCheckpointInterval(final Duration value) {
+        this.checkpointInterval = value;
+    }
+
+    public Duration getCheckpointTtl() {
+        return checkpointTtl;
+    }
+
+    public void setCheckpointTtl(final Duration value) {
+        this.checkpointTtl = value;
     }
 }

@@ -3,9 +3,11 @@ package nl.appsource.cardserver.sse;
 import nl.appsource.cardserver.events.RedisStreams;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Range;
 import org.springframework.data.redis.core.ReactiveSetOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.data.redis.core.ReactiveZSetOperations;
 import org.springframework.data.redis.core.ScanOptions;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -27,8 +29,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RedisSseSessionStoreTest {
@@ -36,10 +41,12 @@ class RedisSseSessionStoreTest {
     private final Map<String, String> values = new ConcurrentHashMap<>();
     private final Map<String, Duration> ttls = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> sets = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Double>> zsets = new ConcurrentHashMap<>();
 
     private ReactiveStringRedisTemplate redisTemplate;
     private ReactiveValueOperations<String, String> valueOps;
     private ReactiveSetOperations<String, String> setOps;
+    private ReactiveZSetOperations<String, String> zSetOps;
     private SseStreamProperties properties;
     private AtomicReference<Instant> currentTime;
     private RedisSseSessionStore store;
@@ -50,13 +57,16 @@ class RedisSseSessionStoreTest {
         values.clear();
         ttls.clear();
         sets.clear();
+        zsets.clear();
 
         redisTemplate = mock(ReactiveStringRedisTemplate.class);
         valueOps = mock(ReactiveValueOperations.class);
         setOps = mock(ReactiveSetOperations.class);
+        zSetOps = mock(ReactiveZSetOperations.class);
 
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
         when(redisTemplate.opsForSet()).thenReturn(setOps);
+        when(redisTemplate.opsForZSet()).thenReturn(zSetOps);
 
         when(valueOps.set(anyString(), anyString(), any(Duration.class))).thenAnswer(inv -> {
             final String key = inv.getArgument(0);
@@ -109,6 +119,57 @@ class RedisSseSessionStoreTest {
         when(setOps.members(anyString())).thenAnswer(inv -> {
             final Set<String> target = sets.getOrDefault(inv.getArgument(0), Set.of());
             return Flux.fromIterable(Set.copyOf(target));
+        });
+        when(setOps.size(anyString())).thenAnswer(inv -> {
+            final Set<String> target = sets.getOrDefault(inv.getArgument(0), Set.of());
+            return Mono.just((long) target.size());
+        });
+        when(zSetOps.add(anyString(), anyString(), anyDouble())).thenAnswer(inv -> {
+            final String key = inv.getArgument(0);
+            final String member = inv.getArgument(1);
+            final double score = inv.getArgument(2);
+            zsets.computeIfAbsent(key, k -> new ConcurrentHashMap<>()).put(member, score);
+            return Mono.just(true);
+        });
+        when(zSetOps.remove(anyString(), any(Object[].class))).thenAnswer(inv -> {
+            final String key = inv.getArgument(0);
+            final Object[] args = inv.getArguments();
+            final Map<String, Double> target = zsets.get(key);
+            long removed = 0L;
+            if (target != null) {
+                for (int i = 1; i < args.length; i++) {
+                    if (args[i] != null && target.remove(args[i].toString()) != null) {
+                        removed++;
+                    }
+                }
+            }
+            return Mono.just(removed);
+        });
+        when(zSetOps.removeRangeByScore(anyString(), any(Range.class))).thenAnswer(inv -> {
+            final String key = inv.getArgument(0);
+            final Range<Double> range = inv.getArgument(1);
+            final Map<String, Double> target = zsets.get(key);
+            long removed = 0L;
+            if (target != null) {
+                final double max = range.getUpperBound().getValue().orElse(Double.POSITIVE_INFINITY);
+                for (final var entry : Set.copyOf(target.entrySet())) {
+                    if (entry.getValue() <= max) {
+                        target.remove(entry.getKey());
+                        removed++;
+                    }
+                }
+            }
+            return Mono.just(removed);
+        });
+        when(zSetOps.rangeByScore(anyString(), any(Range.class))).thenAnswer(inv -> {
+            final String key = inv.getArgument(0);
+            final Range<Double> range = inv.getArgument(1);
+            final Map<String, Double> target = zsets.getOrDefault(key, Map.of());
+            final double min = range.getLowerBound().getValue().orElse(Double.NEGATIVE_INFINITY);
+            return Flux.fromIterable(target.entrySet().stream()
+                .filter(e -> e.getValue() > min)
+                .map(Map.Entry::getKey)
+                .toList());
         });
         when(redisTemplate.scan(any(ScanOptions.class))).thenAnswer(inv -> {
             final String prefix = properties.getSessionKeyPrefix();
@@ -332,5 +393,6 @@ class RedisSseSessionStoreTest {
         assertNotNull(onlinePlayerIds);
         assertEquals(2, onlinePlayerIds.size());
         assertEquals(Set.of("player-1", "player-2"), Set.copyOf(onlinePlayerIds));
+        verify(redisTemplate, never()).scan(any(ScanOptions.class));
     }
 }

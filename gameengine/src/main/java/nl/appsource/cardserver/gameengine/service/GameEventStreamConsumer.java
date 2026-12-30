@@ -10,6 +10,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.ReactiveStreamCommands;
 import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -22,12 +23,17 @@ import org.springframework.data.redis.connection.stream.StreamRecords;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
+import reactor.core.Exceptions;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -38,8 +44,11 @@ import java.util.concurrent.atomic.AtomicLong;
 public class GameEventStreamConsumer {
 
     private static final long POLL_ERROR_LOG_INTERVAL_MS = 5_000L;
+    private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration ERROR_RETRY_DELAY = Duration.ofMillis(500);
     private static final Duration PEL_RECOVERY_INTERVAL = Duration.ofSeconds(15);
     private static final Duration PEL_MIN_IDLE_TIME = Duration.ofSeconds(30);
+    private static final long MAX_DELIVERY_ATTEMPTS = 5L;
     private static final long DLQ_MAX_LEN = 1_000L;
     private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(5);
 
@@ -84,18 +93,31 @@ public class GameEventStreamConsumer {
         return running.get() && subscription != null && !subscription.isDisposed();
     }
 
-    private Mono<String> ensureConsumerGroup() {
-        return redisTemplate.opsForStream()
-            .createGroup(RedisStreams.GAME_EVENTS, ReadOffset.latest(), RedisStreams.GAMEENGINE_GROUP)
+    Mono<String> ensureConsumerGroup() {
+        final ReactiveStreamCommands.GroupCommand cmd = ReactiveStreamCommands.GroupCommand
+            .createGroup(RedisStreams.GAMEENGINE_GROUP)
+            .forStream(ByteBuffer.wrap(RedisStreams.GAME_EVENTS.getBytes(StandardCharsets.UTF_8)))
+            .at(ReadOffset.latest())
+            .makeStream(true);
+        final Flux<org.springframework.data.redis.connection.ReactiveRedisConnection.CommandResponse<ReactiveStreamCommands.GroupCommand, String>> execFlux =
+            redisTemplate.execute(connection -> connection.streamCommands().xGroup(Mono.just(cmd)));
+        final Mono<String> createMono = execFlux != null
+            ? execFlux.next()
+                .timeout(REDIS_TIMEOUT)
+                .map(response -> response.getOutput() != null ? response.getOutput() : "OK")
+                .defaultIfEmpty("OK")
+            : redisTemplate.opsForStream()
+                .createGroup(RedisStreams.GAME_EVENTS, ReadOffset.latest(), RedisStreams.GAMEENGINE_GROUP);
+        return createMono
             .doOnSuccess(res -> log.info(
-                "Created consumer group '{}' on stream '{}' (result={})",
+                "Ensured consumer group '{}' on stream '{}' with MKSTREAM (result={})",
                 RedisStreams.GAMEENGINE_GROUP,
                 RedisStreams.GAME_EVENTS,
                 res
             ))
             .onErrorResume(err -> {
                 log.info(
-                    "Consumer group '{}' on stream '{}' not created (may already exist or stream not yet created): {}",
+                    "Consumer group '{}' on stream '{}' not created (may already exist): {}",
                     RedisStreams.GAMEENGINE_GROUP,
                     RedisStreams.GAME_EVENTS,
                     err.getMessage()
@@ -107,27 +129,32 @@ public class GameEventStreamConsumer {
     @SuppressWarnings("unchecked")
     private Flux<Void> pollLoop() {
         final Consumer consumer = Consumer.from(RedisStreams.GAMEENGINE_GROUP, consumerName);
-        final StreamReadOptions readOptions = StreamReadOptions.empty().count(50);
+        final StreamReadOptions readOptions = StreamReadOptions.empty().count(50).block(BLOCK_TIMEOUT);
         final StreamOffset<String> offset = StreamOffset.create(RedisStreams.GAME_EVENTS, ReadOffset.lastConsumed());
+        final Duration readTimeout = BLOCK_TIMEOUT.plus(REDIS_TIMEOUT);
 
-        return Flux.interval(Duration.ZERO, Duration.ofMillis(200))
-            .onBackpressureDrop()
-            .concatMap(tick -> redisTemplate.opsForStream()
-                .read(consumer, readOptions, offset)
-                .flatMap(record -> handleRecord((MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record))
-                .onErrorResume(err -> {
-                    final long now = System.currentTimeMillis();
-                    final long prev = lastPollErrorLogMs.get();
-                    if (now - prev >= POLL_ERROR_LOG_INTERVAL_MS && lastPollErrorLogMs.compareAndSet(prev, now)) {
-                        log.info(
-                            "Stream poll error on '{}' (group '{}', will retry): {}",
-                            RedisStreams.GAME_EVENTS,
-                            RedisStreams.GAMEENGINE_GROUP,
-                            err.getMessage()
-                        );
-                    }
-                    return Mono.empty();
-                }));
+        return Flux.defer(() -> redisTemplate.opsForStream()
+            .read(consumer, readOptions, offset)
+            .timeout(readTimeout)
+            .flatMap(record -> handleRecord((MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record, 1L))
+            .onErrorResume(err -> {
+                final long now = System.currentTimeMillis();
+                final long prev = lastPollErrorLogMs.get();
+                if (now - prev >= POLL_ERROR_LOG_INTERVAL_MS && lastPollErrorLogMs.compareAndSet(prev, now)) {
+                    log.info(
+                        "Stream poll error on '{}' (group '{}', will retry): {}",
+                        RedisStreams.GAME_EVENTS,
+                        RedisStreams.GAMEENGINE_GROUP,
+                        err.getMessage()
+                    );
+                }
+                final Mono<Void> recovery = isNoGroupError(err) ? ensureConsumerGroup().then() : Mono.empty();
+                return recovery.then(Mono.delay(ERROR_RETRY_DELAY)).then();
+            }))
+            .repeatWhen(completed -> completed
+                .takeWhile(ignored -> running.get())
+                .delayElements(Duration.ofMillis(10)))
+            .subscribeOn(Schedulers.boundedElastic());
     }
 
     @SuppressWarnings("unchecked")
@@ -137,22 +164,28 @@ public class GameEventStreamConsumer {
             .timeout(REDIS_TIMEOUT)
             .flatMapMany(pendingMessages -> Flux.fromIterable(pendingMessages))
             .filter(pm -> pm.getElapsedTimeSinceLastDelivery().compareTo(PEL_MIN_IDLE_TIME) >= 0)
-            .map(PendingMessage::getId)
-            .collectList()
-            .filter(ids -> !ids.isEmpty())
-            .flatMapMany(ids -> redisTemplate.opsForStream()
+            .collectMap(PendingMessage::getId, PendingMessage::getTotalDeliveryCount)
+            .filter(deliveryCounts -> !deliveryCounts.isEmpty())
+            .flatMapMany(deliveryCounts -> redisTemplate.opsForStream()
                 .claim(
                     RedisStreams.GAME_EVENTS,
                     RedisStreams.GAMEENGINE_GROUP,
                     consumerName,
-                    RedisStreamCommands.XClaimOptions.minIdle(PEL_MIN_IDLE_TIME).ids(ids.toArray(RecordId[]::new))
+                    RedisStreamCommands.XClaimOptions.minIdle(PEL_MIN_IDLE_TIME)
+                        .ids(deliveryCounts.keySet().toArray(RecordId[]::new))
                 )
-                .timeout(REDIS_TIMEOUT))
-            .flatMap(record -> {
-                final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
-                log.warn("Reclaimed orphaned pending record {} from PEL on '{}'", mapRecord.getId(), RedisStreams.GAME_EVENTS);
-                return handleRecord(mapRecord);
-            })
+                .timeout(REDIS_TIMEOUT)
+                .flatMap(record -> {
+                    final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
+                    final long attempts = deliveryCounts.getOrDefault(mapRecord.getId(), 1L) + 1L;
+                    log.warn(
+                        "Reclaimed orphaned pending record {} from PEL on '{}' (attempt {})",
+                        mapRecord.getId(),
+                        RedisStreams.GAME_EVENTS,
+                        attempts
+                    );
+                    return handleRecord(mapRecord, attempts);
+                }))
             .onErrorResume(err -> {
                 log.debug("PEL recovery check skipped on '{}': {}", RedisStreams.GAME_EVENTS, err.getMessage());
                 return Mono.empty();
@@ -160,11 +193,12 @@ public class GameEventStreamConsumer {
             .then();
     }
 
-    private Mono<Void> handleRecord(final MapRecord<String, String, String> mapRecord) {
+    Mono<Void> handleRecord(final MapRecord<String, String, String> mapRecord, final long deliveryAttempt) {
         log.info(
-            "Received record from stream '{}': recordId={}",
+            "Received record from stream '{}': recordId={}, attempt={}",
             RedisStreams.GAME_EVENTS,
-            mapRecord.getId()
+            mapRecord.getId(),
+            deliveryAttempt
         );
         final GameEventCommand command;
         try {
@@ -185,9 +219,52 @@ public class GameEventStreamConsumer {
                 .then(acknowledgeRecord(mapRecord.getId()));
         }
         return worker.executeGameEvent(command)
-            .doOnError(err -> log.error("Error executing GameEventCommand {} from record {}", command.uuid(), mapRecord.getId(), err))
-            .onErrorComplete()
-            .then(acknowledgeRecord(mapRecord.getId()));
+            .then(Mono.defer(() -> acknowledgeRecord(mapRecord.getId())))
+            .onErrorResume(err -> {
+                if (isRetryableError(err) && deliveryAttempt < MAX_DELIVERY_ATTEMPTS) {
+                    log.warn(
+                        "Transient failure executing GameEventCommand {} (record {}, attempt {}/{}); leaving pending for PEL retry",
+                        command.uuid(),
+                        mapRecord.getId(),
+                        deliveryAttempt,
+                        MAX_DELIVERY_ATTEMPTS,
+                        err
+                    );
+                    return Mono.empty();
+                }
+                log.error(
+                    "Unrecoverable failure executing GameEventCommand {} (record {}, attempt {}); routing to DLQ",
+                    command.uuid(),
+                    mapRecord.getId(),
+                    deliveryAttempt,
+                    err
+                );
+                return sendToDlq(mapRecord, err)
+                    .then(Mono.defer(() -> acknowledgeRecord(mapRecord.getId())));
+            });
+    }
+
+    private static boolean isRetryableError(final Throwable err) {
+        Throwable cursor = Exceptions.unwrap(err);
+        while (cursor != null) {
+            if (WorkerImpl.isTransientLockError(cursor) || cursor instanceof TimeoutException) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
+    }
+
+    private static boolean isNoGroupError(final Throwable err) {
+        Throwable cursor = err;
+        while (cursor != null) {
+            final String msg = cursor.getMessage();
+            if (msg != null && msg.contains("NOGROUP")) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     private Mono<Void> sendToDlq(final MapRecord<String, String, String> mapRecord, final Throwable error) {

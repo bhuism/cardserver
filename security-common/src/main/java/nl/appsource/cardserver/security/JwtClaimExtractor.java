@@ -13,10 +13,25 @@ public class JwtClaimExtractor {
         this.playerIdClaim = (playerIdClaim == null || playerIdClaim.isBlank()) ? "sub" : playerIdClaim;
     }
 
+    public Optional<String> extractCanonicalPlayerId(final Jwt jwt) {
+        if (!"sub".equals(playerIdClaim)) {
+            final String configured = jwt.getClaimAsString(playerIdClaim);
+            if (configured != null && !configured.isBlank()) {
+                return Optional.of(configured);
+            }
+        }
+        return Optional.ofNullable(jwt.getClaimAsString("player_id"))
+            .filter(value -> !value.isBlank());
+    }
+
     public String extractPlayerId(final Jwt jwt) {
         final String claimValue = jwt.getClaimAsString(playerIdClaim);
         if (claimValue != null && !claimValue.isBlank()) {
             return claimValue;
+        }
+        final String canonical = jwt.getClaimAsString("player_id");
+        if (canonical != null && !canonical.isBlank()) {
+            return canonical;
         }
         final String subject = jwt.getSubject();
         if (subject != null && !subject.isBlank()) {

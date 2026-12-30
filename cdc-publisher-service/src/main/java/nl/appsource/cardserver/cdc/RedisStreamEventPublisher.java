@@ -4,7 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.EventEnvelopeCodec;
-import nl.appsource.cardserver.events.RedisStreams;
+import nl.appsource.cardserver.events.RedisUserSubjectCache;
 import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.connection.stream.StreamRecords;
@@ -20,7 +20,6 @@ import java.util.Map;
 public class RedisStreamEventPublisher {
 
     private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(5);
-    private static final Duration CACHE_TTL = Duration.ofHours(24);
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final EventEnvelopeCodec envelopeCodec;
@@ -79,23 +78,8 @@ public class RedisStreamEventPublisher {
 
     private Mono<Void> cacheUserSubjectIfPresent(final EventEnvelope<?> envelope) {
         final String documentId = envelope.entityId();
-        if (envelope.payload() instanceof UserDto userDto
-            && userDto.subject() != null && !userDto.subject().isBlank()
-            && documentId != null && !documentId.isBlank()) {
-            final Mono<Boolean> writeOp = userDto.subject().equals(documentId)
-                ? redisTemplate.<String, String>opsForHash().putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, userDto.subject(), documentId)
-                : redisTemplate.<String, String>opsForHash().put(RedisStreams.USER_SUBJECT_TO_ID_KEY, userDto.subject(), documentId);
-            return writeOp
-                .then(Mono.defer(() -> {
-                    final Mono<Boolean> expireMono = redisTemplate.expire(RedisStreams.USER_SUBJECT_TO_ID_KEY, CACHE_TTL);
-                    return expireMono == null ? Mono.empty() : expireMono;
-                }))
-                .timeout(REDIS_TIMEOUT)
-                .onErrorResume(ex -> {
-                    log.warn("Failed to cache user subject mapping for subject {} -> {}", userDto.subject(), documentId, ex);
-                    return Mono.empty();
-                })
-                .then();
+        if (envelope.payload() instanceof UserDto userDto) {
+            return RedisUserSubjectCache.cacheMapping(redisTemplate, userDto.subject(), documentId, REDIS_TIMEOUT);
         }
         return Mono.empty();
     }

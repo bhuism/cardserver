@@ -9,6 +9,10 @@ public final class RedisStreams {
     public static final String USER_SUBJECT_TO_ID_KEY = "cardserver:user-subject-to-id";
     public static final String SSE_SESSION_KEY_PREFIX = "cardserver:sse:sessions:";
     public static final String SSE_PLAYER_SESSIONS_KEY_PREFIX = "cardserver:sse:player-sessions:";
+    public static final String SSE_ONLINE_PLAYERS_KEY = "cardserver:sse:online-players";
+    public static final String SSE_SESSION_LAST_EVENT_KEY_PREFIX = "cardserver:sse:session-last-event:";
+    public static final String CDC_LEADER_LOCK_KEY = "cardserver:cdc:leader";
+    public static final String CDC_DCP_CHECKPOINT_KEY = "cardserver:cdc:dcp-checkpoint";
 
     public static final String FIELD_EVENT_ID = "eventId";
     public static final String FIELD_ENTITY_TYPE = "entityType";

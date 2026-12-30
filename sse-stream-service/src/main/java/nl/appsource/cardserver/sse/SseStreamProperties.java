@@ -10,6 +10,7 @@ public class SseStreamProperties {
 
     private String streamKey = RedisStreams.DOMAIN_EVENTS;
     private Duration pollInterval = Duration.ofMillis(250);
+    private Duration blockTimeout = Duration.ofSeconds(2);
     private Duration heartbeatInterval = Duration.ofSeconds(5);
     private Duration jwtExpiryBuffer = Duration.ofSeconds(10);
     private int backpressureBufferSize = 256;
@@ -17,6 +18,8 @@ public class SseStreamProperties {
     private String queryServiceUrl = "";
     private String sessionKeyPrefix = RedisStreams.SSE_SESSION_KEY_PREFIX;
     private String playerSessionsKeyPrefix = RedisStreams.SSE_PLAYER_SESSIONS_KEY_PREFIX;
+    private String onlinePlayersKey = RedisStreams.SSE_ONLINE_PLAYERS_KEY;
+    private String sessionLastEventKeyPrefix = RedisStreams.SSE_SESSION_LAST_EVENT_KEY_PREFIX;
     private Duration sessionTtl = Duration.ofMinutes(30);
     private Duration sessionDisconnectTtl = Duration.ofMinutes(5);
 
@@ -106,5 +109,29 @@ public class SseStreamProperties {
 
     public void setSessionDisconnectTtl(final Duration value) {
         this.sessionDisconnectTtl = value;
+    }
+
+    public Duration getBlockTimeout() {
+        return blockTimeout;
+    }
+
+    public void setBlockTimeout(final Duration value) {
+        this.blockTimeout = value;
+    }
+
+    public String getOnlinePlayersKey() {
+        return onlinePlayersKey;
+    }
+
+    public void setOnlinePlayersKey(final String value) {
+        this.onlinePlayersKey = value;
+    }
+
+    public String getSessionLastEventKeyPrefix() {
+        return sessionLastEventKeyPrefix;
+    }
+
+    public void setSessionLastEventKeyPrefix(final String value) {
+        this.sessionLastEventKeyPrefix = value;
     }
 }

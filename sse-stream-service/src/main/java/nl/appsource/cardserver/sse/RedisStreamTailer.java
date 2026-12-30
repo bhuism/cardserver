@@ -16,6 +16,7 @@ import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.util.List;
@@ -96,51 +97,70 @@ public class RedisStreamTailer implements StreamEventSource {
 
     @SuppressWarnings("unchecked")
     private Flux<EventEnvelope<?>> sharedPollLoop() {
-        log.info("Starting single shared Redis stream tailer on '{}' from offset {}", properties.getStreamKey(), sharedCursor.get());
-        return Flux.interval(Duration.ZERO, properties.getPollInterval())
-            .onBackpressureDrop()
-            .concatMap(tick -> {
-                final StreamOffset<String> offset = StreamOffset.create(
-                    properties.getStreamKey(),
-                    ReadOffset.from(sharedCursor.get())
-                );
-                final StreamReadOptions options = StreamReadOptions.empty()
-                    .count(properties.getBatchSize());
+        final Duration blockTimeout = properties.getBlockTimeout();
+        final Duration readTimeout = blockTimeout.plus(REDIS_TIMEOUT);
+        log.info("Starting single shared Redis stream tailer on '{}' from offset {} (block={}ms)",
+            properties.getStreamKey(), sharedCursor.get(), blockTimeout.toMillis());
+        return Flux.<EventEnvelope<?>>defer(() -> {
+            final StreamOffset<String> offset = StreamOffset.create(
+                properties.getStreamKey(),
+                ReadOffset.from(sharedCursor.get())
+            );
+            final StreamReadOptions options = StreamReadOptions.empty()
+                .count(properties.getBatchSize())
+                .block(blockTimeout);
 
-                return redisTemplate.opsForStream()
-                    .read(options, offset)
-                    .timeout(REDIS_TIMEOUT)
-                    .mapNotNull(record -> {
-                        final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
-                        sharedCursor.set(mapRecord.getId().getValue());
-                        try {
-                            return envelopeCodec.fromStreamFields(mapRecord.getId().getValue(), mapRecord.getValue());
-                        } catch (final RuntimeException ex) {
-                            log.error("Failed to decode domain event record {} on '{}'", mapRecord.getId(), properties.getStreamKey(), ex);
-                            return null;
-                        }
-                    })
-                    .onErrorResume(err -> {
-                        log.warn("Shared RedisStreamTailer poll error on '{}' (will retry): {}", properties.getStreamKey(), err.getMessage());
-                        return Flux.empty();
-                    });
-            });
+            return redisTemplate.opsForStream()
+                .read(options, offset)
+                .timeout(readTimeout)
+                .<EventEnvelope<?>>mapNotNull(record -> {
+                    final MapRecord<String, String, String> mapRecord = (MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record;
+                    sharedCursor.set(mapRecord.getId().getValue());
+                    try {
+                        return envelopeCodec.fromStreamFields(mapRecord.getId().getValue(), mapRecord.getValue());
+                    } catch (final RuntimeException ex) {
+                        log.error("Failed to decode domain event record {} on '{}'", mapRecord.getId(), properties.getStreamKey(), ex);
+                        return null;
+                    }
+                })
+                .onErrorResume(err -> {
+                    log.warn("Shared RedisStreamTailer poll error on '{}' (will retry): {}", properties.getStreamKey(), err.getMessage());
+                    return Mono.delay(properties.getPollInterval()).thenMany(Flux.empty());
+                });
+        }).repeatWhen(completed -> completed
+            .takeWhile(ignored -> tailerStarted.get())
+            .delayElements(Duration.ofMillis(10)))
+            .subscribeOn(Schedulers.boundedElastic());
     }
 
     @SuppressWarnings("unchecked")
-    private Flux<EventEnvelope<?>> catchUpThenJoinLive(final String lastEventId) {
-        final AtomicReference<String> replayCursor = new AtomicReference<>(lastEventId);
-        final StreamReadOptions options = StreamReadOptions.empty().count(properties.getBatchSize());
-        final Flux<EventEnvelope<?>> catchUp = Flux.defer(() -> readCatchUpBatch(replayCursor, options))
-            .expand(batch -> batch.size() >= properties.getBatchSize()
-                ? readCatchUpBatch(replayCursor, options)
-                : Mono.empty())
-            .flatMapIterable(batch -> batch);
+    Flux<EventEnvelope<?>> catchUpThenJoinLive(final String lastEventId) {
+        return Flux.defer(() -> {
+            final AtomicReference<String> replayCursor = new AtomicReference<>(lastEventId);
+            final Sinks.Many<EventEnvelope<?>> liveBuffer = Sinks.many().unicast().onBackpressureBuffer();
+            final Disposable liveForwarder = liveSink.asFlux().subscribe(
+                envelope -> liveBuffer.tryEmitNext(envelope),
+                liveBuffer::tryEmitError,
+                liveBuffer::tryEmitComplete
+            );
 
-        final Flux<EventEnvelope<?>> live = liveSink.asFlux()
-            .filter(envelope -> envelope.eventId() == null || isStrictlyAfter(envelope.eventId(), replayCursor.get()));
+            final StreamReadOptions options = StreamReadOptions.empty().count(properties.getBatchSize());
+            final Flux<EventEnvelope<?>> catchUp = Flux.defer(() -> readCatchUpBatch(replayCursor, options))
+                .expand(batch -> batch.size() >= properties.getBatchSize()
+                    ? readCatchUpBatch(replayCursor, options)
+                    : Mono.empty())
+                .flatMapIterable(batch -> batch);
 
-        return Flux.concat(catchUp, live);
+            final Flux<EventEnvelope<?>> live = liveBuffer.asFlux()
+                .filter(envelope -> envelope.eventId() == null || isStrictlyAfter(envelope.eventId(), replayCursor.get()));
+
+            return Flux.concat(catchUp, live)
+                .doFinally(signal -> {
+                    if (!liveForwarder.isDisposed()) {
+                        liveForwarder.dispose();
+                    }
+                });
+        });
     }
 
     @SuppressWarnings("unchecked")
@@ -190,11 +210,16 @@ public class RedisStreamTailer implements StreamEventSource {
 
     @PreDestroy
     public void stop() {
+        tailerStarted.set(false);
         final Disposable sub = this.tailerSubscription;
         if (sub != null && !sub.isDisposed()) {
             sub.dispose();
         }
-        tailerStarted.set(false);
+        liveSink.tryEmitComplete();
+    }
+
+    void emitLiveForTest(final EventEnvelope<?> envelope) {
+        liveSink.tryEmitNext(envelope);
     }
 
     public static boolean isValidStreamId(final String streamId) {

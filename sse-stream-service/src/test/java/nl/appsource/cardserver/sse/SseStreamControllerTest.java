@@ -579,4 +579,37 @@ class SseStreamControllerTest {
         verify(presencePublisher).publishPresence("p0", true);
         verify(presencePublisher, never()).publishPresence("p0", false);
     }
+
+    @Test
+    void shutdownCompletesActiveSseStreamsCleanly() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);
+
+        final SseSessionStore sessionStore = passthroughSessionStore(fixedClock);
+        final JwtClaimExtractor claimExtractor = new JwtClaimExtractor("sub");
+        final SseStreamController controller = new SseStreamController(
+            lastId -> Flux.never(),
+            new SseEventFilterAndSanitizer(),
+            claimExtractor,
+            jwt -> Mono.just(claimExtractor.extractPlayerId(jwt)),
+            sessionStore,
+            new SseStreamProperties(),
+            fixedClock
+        );
+
+        final Jwt jwt = Jwt.withTokenValue("token")
+            .header("alg", "RS256")
+            .subject("p0")
+            .issuedAt(now)
+            .expiresAt(now.plusSeconds(120))
+            .build();
+
+        StepVerifier.create(controller.streamEvents(null, null, jwt, new MockServerHttpResponse()))
+            .assertNext(SseStreamControllerTest::assertHeartbeatEvent)
+            .assertNext(sse -> assertOnlineUsersEvent(sse, Set.of("p0")))
+            .then(controller::shutdown)
+            .verifyComplete();
+
+        verify(sessionStore).disconnect("session-p0", "p0");
+    }
 }

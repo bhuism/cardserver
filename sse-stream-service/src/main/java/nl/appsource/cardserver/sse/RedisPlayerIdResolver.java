@@ -2,7 +2,7 @@ package nl.appsource.cardserver.sse;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.extern.slf4j.Slf4j;
-import nl.appsource.cardserver.events.RedisStreams;
+import nl.appsource.cardserver.events.RedisUserSubjectCache;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,6 +16,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -25,7 +26,6 @@ import java.util.concurrent.atomic.AtomicLong;
 public class RedisPlayerIdResolver implements PlayerIdResolver {
 
     private static final Duration QUERY_FALLBACK_TIMEOUT = Duration.ofSeconds(3);
-    private static final Duration CACHE_TTL = Duration.ofHours(24);
     private static final int CIRCUIT_FAILURE_THRESHOLD = 5;
     private static final long CIRCUIT_OPEN_DURATION_MS = 30_000L;
 
@@ -68,20 +68,17 @@ public class RedisPlayerIdResolver implements PlayerIdResolver {
 
     @Override
     public Mono<String> resolvePlayerId(final Jwt jwt) {
+        final Optional<String> canonicalClaim = claimExtractor.extractCanonicalPlayerId(jwt);
+        if (canonicalClaim.isPresent()) {
+            return Mono.just(canonicalClaim.get());
+        }
         final String fallbackId = claimExtractor.extractPlayerId(jwt);
         final String subject = jwt.getSubject();
         if (subject == null || subject.isBlank()) {
             return Mono.just(fallbackId);
         }
 
-        return redisTemplate.<String, String>opsForHash()
-            .get(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject)
-            .timeout(QUERY_FALLBACK_TIMEOUT)
-            .filter(id -> !id.isBlank())
-            .onErrorResume(ex -> {
-                log.warn("Failed to read user subject mapping from Redis for subject {}", subject, ex);
-                return Mono.empty();
-            })
+        return RedisUserSubjectCache.findUserId(redisTemplate, subject, QUERY_FALLBACK_TIMEOUT)
             .switchIfEmpty(Mono.defer(() -> resolveFromQueryService(jwt, subject)))
             .switchIfEmpty(Mono.fromSupplier(() -> {
                 log.debug("No Redis user subject mapping found for subject {}; falling back to {}", subject, fallbackId);
@@ -124,26 +121,7 @@ public class RedisPlayerIdResolver implements PlayerIdResolver {
     }
 
     private Mono<Void> cacheMapping(final String subject, final String userId) {
-        if (subject == null || subject.isBlank() || userId == null || userId.isBlank()) {
-            return Mono.empty();
-        }
-        final Mono<Boolean> writeOp = subject.equals(userId)
-            ? redisTemplate.<String, String>opsForHash().putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject, userId)
-            : redisTemplate.<String, String>opsForHash().put(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject, userId);
-        if (writeOp == null) {
-            return Mono.empty();
-        }
-        return writeOp
-            .then(Mono.defer(() -> {
-                final Mono<Boolean> expireMono = redisTemplate.expire(RedisStreams.USER_SUBJECT_TO_ID_KEY, CACHE_TTL);
-                return expireMono == null ? Mono.empty() : expireMono;
-            }))
-            .timeout(QUERY_FALLBACK_TIMEOUT)
-            .onErrorResume(ex -> {
-                log.warn("Failed to write back user subject mapping in Redis for subject {} -> {}", subject, userId, ex);
-                return Mono.empty();
-            })
-            .then();
+        return RedisUserSubjectCache.cacheMapping(redisTemplate, subject, userId, QUERY_FALLBACK_TIMEOUT);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

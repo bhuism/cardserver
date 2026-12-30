@@ -13,6 +13,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.ReactiveStreamCommands;
 import org.springframework.data.redis.connection.RedisStreamCommands;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -27,7 +28,10 @@ import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -41,6 +45,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public class DomainEventsStreamConsumer {
 
     private static final long POLL_ERROR_LOG_INTERVAL_MS = 5_000L;
+    private static final Duration BLOCK_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration ERROR_RETRY_DELAY = Duration.ofMillis(500);
     private static final Duration PEL_RECOVERY_INTERVAL = Duration.ofSeconds(15);
     private static final Duration PEL_MIN_IDLE_TIME = Duration.ofSeconds(30);
     private static final long DLQ_MAX_LEN = 1_000L;
@@ -87,18 +93,31 @@ public class DomainEventsStreamConsumer {
         return running.get() && subscription != null && !subscription.isDisposed();
     }
 
-    private Mono<String> ensureConsumerGroup() {
-        return redisTemplate.opsForStream()
-            .createGroup(RedisStreams.DOMAIN_EVENTS, ReadOffset.latest(), RedisStreams.AIPLAYER_GROUP)
+    Mono<String> ensureConsumerGroup() {
+        final ReactiveStreamCommands.GroupCommand cmd = ReactiveStreamCommands.GroupCommand
+            .createGroup(RedisStreams.AIPLAYER_GROUP)
+            .forStream(ByteBuffer.wrap(RedisStreams.DOMAIN_EVENTS.getBytes(StandardCharsets.UTF_8)))
+            .at(ReadOffset.latest())
+            .makeStream(true);
+        final Flux<org.springframework.data.redis.connection.ReactiveRedisConnection.CommandResponse<ReactiveStreamCommands.GroupCommand, String>> execFlux =
+            redisTemplate.execute(connection -> connection.streamCommands().xGroup(Mono.just(cmd)));
+        final Mono<String> createMono = execFlux != null
+            ? execFlux.next()
+                .timeout(REDIS_TIMEOUT)
+                .map(response -> response.getOutput() != null ? response.getOutput() : "OK")
+                .defaultIfEmpty("OK")
+            : redisTemplate.opsForStream()
+                .createGroup(RedisStreams.DOMAIN_EVENTS, ReadOffset.latest(), RedisStreams.AIPLAYER_GROUP);
+        return createMono
             .doOnSuccess(res -> log.info(
-                "Created consumer group '{}' on stream '{}' (result={})",
+                "Ensured consumer group '{}' on stream '{}' with MKSTREAM (result={})",
                 RedisStreams.AIPLAYER_GROUP,
                 RedisStreams.DOMAIN_EVENTS,
                 res
             ))
             .onErrorResume(err -> {
                 log.info(
-                    "Consumer group '{}' on stream '{}' not created (may already exist or stream not yet created): {}",
+                    "Consumer group '{}' on stream '{}' not created (may already exist): {}",
                     RedisStreams.AIPLAYER_GROUP,
                     RedisStreams.DOMAIN_EVENTS,
                     err.getMessage()
@@ -110,27 +129,44 @@ public class DomainEventsStreamConsumer {
     @SuppressWarnings("unchecked")
     private Flux<Void> pollLoop() {
         final Consumer consumer = Consumer.from(RedisStreams.AIPLAYER_GROUP, consumerName);
-        final StreamReadOptions readOptions = StreamReadOptions.empty().count(50);
+        final StreamReadOptions readOptions = StreamReadOptions.empty().count(50).block(BLOCK_TIMEOUT);
         final StreamOffset<String> offset = StreamOffset.create(RedisStreams.DOMAIN_EVENTS, ReadOffset.lastConsumed());
+        final Duration readTimeout = BLOCK_TIMEOUT.plus(REDIS_TIMEOUT);
 
-        return Flux.interval(Duration.ZERO, Duration.ofMillis(200))
-            .onBackpressureDrop()
-            .concatMap(tick -> redisTemplate.opsForStream()
-                .read(consumer, readOptions, offset)
-                .flatMap(record -> handleRecord((MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record))
-                .onErrorResume(err -> {
-                    final long now = System.currentTimeMillis();
-                    final long prev = lastPollErrorLogMs.get();
-                    if (now - prev >= POLL_ERROR_LOG_INTERVAL_MS && lastPollErrorLogMs.compareAndSet(prev, now)) {
-                        log.info(
-                            "Stream poll error on '{}' (group '{}', will retry): {}",
-                            RedisStreams.DOMAIN_EVENTS,
-                            RedisStreams.AIPLAYER_GROUP,
-                            err.getMessage()
-                        );
-                    }
-                    return Mono.empty();
-                }));
+        return Flux.defer(() -> redisTemplate.opsForStream()
+            .read(consumer, readOptions, offset)
+            .timeout(readTimeout)
+            .flatMap(record -> handleRecord((MapRecord<String, String, String>) (MapRecord<?, ?, ?>) record))
+            .onErrorResume(err -> {
+                final long now = System.currentTimeMillis();
+                final long prev = lastPollErrorLogMs.get();
+                if (now - prev >= POLL_ERROR_LOG_INTERVAL_MS && lastPollErrorLogMs.compareAndSet(prev, now)) {
+                    log.info(
+                        "Stream poll error on '{}' (group '{}', will retry): {}",
+                        RedisStreams.DOMAIN_EVENTS,
+                        RedisStreams.AIPLAYER_GROUP,
+                        err.getMessage()
+                    );
+                }
+                final Mono<Void> recovery = isNoGroupError(err) ? ensureConsumerGroup().then() : Mono.empty();
+                return recovery.then(Mono.delay(ERROR_RETRY_DELAY)).then();
+            }))
+            .repeatWhen(completed -> completed
+                .takeWhile(ignored -> running.get())
+                .delayElements(Duration.ofMillis(10)))
+            .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static boolean isNoGroupError(final Throwable err) {
+        Throwable cursor = err;
+        while (cursor != null) {
+            final String msg = cursor.getMessage();
+            if (msg != null && msg.contains("NOGROUP")) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")

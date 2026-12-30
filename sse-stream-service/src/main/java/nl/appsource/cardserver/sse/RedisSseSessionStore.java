@@ -2,6 +2,7 @@ package nl.appsource.cardserver.sse;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Range;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.stereotype.Service;
@@ -86,6 +87,7 @@ public class RedisSseSessionStore implements SseSessionStore {
         return redisTemplate.opsForValue()
             .get(sessionKey(normalizedId))
             .flatMap(this::deserialize)
+            .flatMap(this::overlayLastEventId)
             .onErrorResume(ex -> {
                 log.warn("Failed to load SSE session {} from Redis", normalizedId, ex);
                 return Mono.empty();
@@ -137,12 +139,22 @@ public class RedisSseSessionStore implements SseSessionStore {
 
     @Override
     public Flux<String> findOnlinePlayerIds() {
-        return findAll()
-            .filter(session -> session.status() == SseSessionStatus.ACTIVE
-                && session.playerId() != null
-                && !session.playerId().isBlank())
-            .map(SseSession::playerId)
-            .distinct();
+        final double nowMillis = clock.instant().toEpochMilli();
+        final String onlineKey = properties.getOnlinePlayersKey();
+        final Mono<Long> pruneExpired = redisTemplate.opsForZSet()
+            .removeRangeByScore(onlineKey, Range.closed(Double.NEGATIVE_INFINITY, nowMillis))
+            .onErrorResume(ex -> {
+                log.debug("Failed to prune expired online players from Redis sorted set {}", onlineKey, ex);
+                return Mono.just(0L);
+            });
+        return pruneExpired
+            .thenMany(redisTemplate.opsForZSet()
+                .rangeByScore(onlineKey, Range.rightUnbounded(Range.Bound.exclusive(nowMillis))))
+            .filter(playerId -> playerId != null && !playerId.isBlank())
+            .onErrorResume(ex -> {
+                log.warn("Failed to query online players from Redis sorted set {}", onlineKey, ex);
+                return Flux.empty();
+            });
     }
 
     @Override
@@ -152,9 +164,8 @@ public class RedisSseSessionStore implements SseSessionStore {
         if (normalizedSessionId == null || normalizedEventId == null) {
             return Mono.empty();
         }
-        return findById(normalizedSessionId)
-            .map(session -> session.withLastEventId(normalizedEventId, clock.instant()))
-            .flatMap(this::persistActiveSession)
+        return redisTemplate.opsForValue()
+            .set(lastEventKey(normalizedSessionId), normalizedEventId, properties.getSessionTtl())
             .then()
             .onErrorResume(ex -> {
                 log.warn("Failed to record lastEventId {} for SSE session {}", normalizedEventId, normalizedSessionId, ex);
@@ -184,22 +195,33 @@ public class RedisSseSessionStore implements SseSessionStore {
         if (normalizedSessionId == null) {
             return Mono.empty();
         }
-        final Mono<Void> removeFromIndex = normalizeBlank(playerId) == null
+        final String normalizedPlayerId = normalizeBlank(playerId);
+        final Mono<Void> removeFromIndex = normalizedPlayerId == null
             ? Mono.empty()
             : redisTemplate.opsForSet()
-                .remove(playerSessionsKey(playerId), normalizedSessionId)
-                .then()
+                .remove(playerSessionsKey(normalizedPlayerId), normalizedSessionId)
+                .then(Mono.defer(() -> {
+                    final Mono<Long> sizeMono = redisTemplate.opsForSet().size(playerSessionsKey(normalizedPlayerId));
+                    return sizeMono == null ? Mono.just(0L) : sizeMono;
+                }))
+                .flatMap(remaining -> remaining != null && remaining > 0L
+                    ? Mono.empty()
+                    : redisTemplate.opsForZSet().remove(properties.getOnlinePlayersKey(), normalizedPlayerId).then())
                 .onErrorResume(ex -> {
-                    log.warn("Failed to remove SSE session {} from player {} index", normalizedSessionId, playerId, ex);
+                    log.warn("Failed to remove SSE session {} from player {} index", normalizedSessionId, normalizedPlayerId, ex);
                     return Mono.empty();
                 });
 
         final Duration disconnectTtl = properties.getSessionDisconnectTtl();
         final Mono<Void> updateSession = (disconnectTtl == null || disconnectTtl.isZero() || disconnectTtl.isNegative())
-            ? redisTemplate.delete(sessionKey(normalizedSessionId)).then()
+            ? Mono.whenDelayError(
+                redisTemplate.delete(sessionKey(normalizedSessionId)),
+                redisTemplate.delete(lastEventKey(normalizedSessionId))
+            )
             : findById(normalizedSessionId)
                 .map(session -> session.withDisconnected(clock.instant()))
                 .flatMap(disconnected -> writeSession(disconnected, disconnectTtl))
+                .then(Mono.defer(() -> redisTemplate.delete(lastEventKey(normalizedSessionId))))
                 .then();
 
         return Mono.whenDelayError(
@@ -237,10 +259,28 @@ public class RedisSseSessionStore implements SseSessionStore {
     private Mono<SseSession> persistActiveSession(final SseSession session) {
         final Duration ttl = properties.getSessionTtl();
         final String indexKey = playerSessionsKey(session.playerId());
+        final double expiresAtMillis = clock.instant().plus(ttl).toEpochMilli();
+        final Mono<Void> clearStaleCursor = session.lastEventId() == null
+            ? Mono.empty()
+            : redisTemplate.opsForValue().set(lastEventKey(session.sessionId()), session.lastEventId(), ttl).then();
         return writeSession(session, ttl)
+            .then(clearStaleCursor)
             .then(redisTemplate.opsForSet().add(indexKey, session.sessionId()))
             .then(redisTemplate.expire(indexKey, ttl))
+            .then(redisTemplate.opsForZSet().add(properties.getOnlinePlayersKey(), session.playerId(), expiresAtMillis))
             .thenReturn(session);
+    }
+
+    private Mono<SseSession> overlayLastEventId(final SseSession session) {
+        final Mono<String> cursorMono = redisTemplate.opsForValue().get(lastEventKey(session.sessionId()));
+        if (cursorMono == null) {
+            return Mono.just(session);
+        }
+        return cursorMono
+            .filter(id -> !id.isBlank() && !id.equals(session.lastEventId()))
+            .map(id -> session.withLastEventId(id, session.lastActivityAt()))
+            .defaultIfEmpty(session)
+            .onErrorReturn(session);
     }
 
     private Mono<Boolean> writeSession(final SseSession session, final Duration ttl) {
@@ -262,6 +302,10 @@ public class RedisSseSessionStore implements SseSessionStore {
 
     String playerSessionsKey(final String playerId) {
         return properties.getPlayerSessionsKeyPrefix() + playerId;
+    }
+
+    String lastEventKey(final String sessionId) {
+        return properties.getSessionLastEventKeyPrefix() + sessionId;
     }
 
     private static String normalizeBlank(final String value) {

@@ -19,6 +19,8 @@ public class CdcHealthIndicator implements ReactiveHealthIndicator {
         return Mono.fromSupplier(() -> {
             final Health.Builder builder = streamRunner.isHealthy() ? Health.up() : Health.down();
             return builder
+                .withDetail("role", streamRunner.isLeader() ? "active" : "standby")
+                .withDetail("publishFailed", streamRunner.isPublishFailed())
                 .withDetail("inFlightPublishes", streamRunner.getInFlightPublishes())
                 .build();
         });

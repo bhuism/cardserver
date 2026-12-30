@@ -1,5 +1,6 @@
 package nl.appsource.cardserver.sse;
 
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.SseSessionDto;
 import nl.appsource.cardserver.events.EventEnvelope;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.BufferOverflowStrategy;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -39,6 +41,7 @@ public class SseStreamController implements SseStreamApi {
     private final PresenceEventPublisher presenceEventPublisher;
     private final SseStreamProperties properties;
     private final Clock clock;
+    private final Sinks.One<Void> shutdownSignal = Sinks.one();
 
     @Autowired
     public SseStreamController(
@@ -152,9 +155,10 @@ public class SseStreamController implements SseStreamApi {
                     initialOnlineUsers,
                     Flux.merge(domainEvents, heartbeats)
                 );
+                final Flux<ServerSentEvent<EventEnvelope<?>>> shutdownBounded = merged.takeUntilOther(shutdownSignal.asMono());
                 final Flux<ServerSentEvent<EventEnvelope<?>>> bounded = remainingOpt
-                    .map(duration -> merged.takeUntilOther(Mono.delay(duration)))
-                    .orElse(merged);
+                    .map(duration -> shutdownBounded.takeUntilOther(Mono.delay(duration)))
+                    .orElse(shutdownBounded);
 
                 return bounded.doFinally(signalType -> {
                     log.info("SSE stream closed for player {} (session {}, signal={})", playerId, session.sessionId(), signalType);
@@ -222,5 +226,11 @@ public class SseStreamController implements SseStreamApi {
             session.expiresAt(),
             dtoStatus
         );
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        log.info("Shutting down SseStreamController; completing all active SSE streams");
+        shutdownSignal.tryEmitEmpty();
     }
 }

@@ -82,14 +82,25 @@ controllers:
             type: HTTP
             port: 8086
             path: /actuator/health/readiness
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 
   cdc-publisher-service:
     enabled: true
-    # Singleton: streams all Couchbase DCP partitions without leader election or sharding.
-    # Multiple concurrent instances would publish duplicate CDC events to Redis Streams.
-    replicas: 1
-    strategy: Recreate
+    # Active-passive HA via Redis leader election + persisted DCP vBucket checkpoints in Redis.
+    # Only the elected leader streams Couchbase DCP mutations; standby replica takes over on failover.
+    replicas: 2
+    strategy: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+    podDisruptionBudget:
+      minAvailable: 1
     revisionHistoryLimit: 1
     defaultContainerOptions:
       securityContext:
@@ -130,7 +141,13 @@ controllers:
             type: HTTP
             port: 8084
             path: /actuator/health/readiness
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 768Mi
 
   domain-command-service:
     enabled: true
@@ -181,7 +198,13 @@ controllers:
             type: HTTP
             port: 9081
             path: /actuator/health/readiness
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 
   domain-query-service:
     enabled: true
@@ -232,7 +255,13 @@ controllers:
             type: HTTP
             port: 9082
             path: /actuator/health/readiness
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
 
   gameengine:
     enabled: true
@@ -285,7 +314,13 @@ controllers:
             type: HTTP
             port: 8085
             path: /actuator/health/readiness
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 768Mi
 
   sse-stream-service:
     enabled: true
@@ -334,11 +369,15 @@ controllers:
             type: HTTP
             port: 9083
             path: /actuator/health/readiness
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 768Mi
 
-# -- Service definitions for HTTP services
-# Only domain-command-service, domain-query-service, and sse-stream-service expose HTTP endpoints.
-# The remaining components (aiplayer, cdc-publisher-service, gameengine) are background workers.
+# -- Service definitions for all microservices (HTTP APIs and management/Prometheus scrape endpoints)
 service:
   domain-command-service:
     controller: domain-command-service
@@ -361,15 +400,113 @@ service:
         port: 8083
       management:
         port: 9083
+  aiplayer:
+    controller: aiplayer
+    ports:
+      management:
+        port: 8086
+  cdc-publisher-service:
+    controller: cdc-publisher-service
+    ports:
+      management:
+        port: 8084
+  gameengine:
+    controller: gameengine
+    ports:
+      management:
+        port: 8085
 
-# -- Standard Kubernetes Ingress configuration (networking.k8s.io/v1)
-# Routes unique paths to sse-stream-service, domain-command-service, and domain-query-service.
-# Note: standard Ingress routes by host/path only (not HTTP method); shared CQRS paths
-# (/api/v1/games, /api/v1/booms, /api/v1/users/me/invites) fall through to domain-query-service
-# unless separate subdomains or Gateway API HTTPRoute are used.
-ingress:
+# -- Kubernetes Gateway API HTTPRoute with HTTP method matching for shared CQRS paths
+# Routes POST/PUT/PATCH/DELETE on shared paths (/api/v1/games, /api/v1/booms, /api/v1/users/me/invites)
+# to domain-command-service and GET to domain-query-service.
+route:
   main:
     enabled: true
+    kind: HTTPRoute
+    parentRefs:
+      - name: external
+        namespace: gateway-system
+        sectionName: https
+    hostnames:
+      - api.klaversjassen.nl
+    rules:
+      # SSE streaming service
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /api/v1/stream
+          - path:
+              type: Exact
+              value: /schema/stream-api.yaml
+        backendRefs:
+          - identifier: sse-stream-service
+            port: http
+      # Command-only endpoints + write methods on shared CQRS paths
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /api/v1/auth
+          - path:
+              type: PathPrefix
+              value: /api/v1/feedback
+          - path:
+              type: Exact
+              value: /api/v1/users/me/preferences
+          - path:
+              type: PathPrefix
+              value: /api/v1/users/messages
+          - path:
+              type: Exact
+              value: /schema/command-api.yaml
+          - path:
+              type: PathPrefix
+              value: /api/v1/games
+            method: POST
+          - path:
+              type: PathPrefix
+              value: /api/v1/games
+            method: PUT
+          - path:
+              type: PathPrefix
+              value: /api/v1/games
+            method: DELETE
+          - path:
+              type: PathPrefix
+              value: /api/v1/booms
+            method: POST
+          - path:
+              type: PathPrefix
+              value: /api/v1/booms
+            method: PUT
+          - path:
+              type: PathPrefix
+              value: /api/v1/booms
+            method: DELETE
+          - path:
+              type: PathPrefix
+              value: /api/v1/users/me/invites
+            method: POST
+          - path:
+              type: PathPrefix
+              value: /api/v1/users/me/invites
+            method: DELETE
+        backendRefs:
+          - identifier: domain-command-service
+            port: http
+      # Query endpoints + default fallback -> domain-query-service
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /
+        backendRefs:
+          - identifier: domain-query-service
+            port: http
+
+# -- Legacy Kubernetes Ingress configuration (networking.k8s.io/v1)
+# Disabled by default in favor of Gateway API HTTPRoute above; re-enable if using nginx-ingress.
+ingress:
+  main:
+    enabled: false
     className: nginx-external
     annotations:
       cert-manager.io/cluster-issuer: letsencrypt-production
@@ -437,7 +574,7 @@ ingress:
         hosts:
           - api.klaversjassen.nl
   command:
-    enabled: true
+    enabled: false
     className: nginx-external
     annotations:
       nginx.ingress.kubernetes.io/use-regex: "true"
@@ -465,7 +602,7 @@ ingress:
         hosts:
           - api.klaversjassen.nl
   stream:
-    enabled: true
+    enabled: false
     className: nginx-external
     annotations:
       nginx.ingress.kubernetes.io/proxy-buffering: "off"
@@ -485,15 +622,65 @@ ingress:
         hosts:
           - api.klaversjassen.nl
 
-# -- Prometheus ServiceMonitor configuration (BJW-S common v5 supported)
+# -- Prometheus ServiceMonitor configuration for all 6 microservices (BJW-S common v5 supported)
 serviceMonitor:
-  main:
-    enabled: false
+  domain-command-service:
+    enabled: true
     service:
       identifier: domain-command-service
     endpoints:
       - port: management
         scheme: http
         path: /actuator/prometheus
-        interval: 1m
+        interval: 30s
+        scrapeTimeout: 10s
+  domain-query-service:
+    enabled: true
+    service:
+      identifier: domain-query-service
+    endpoints:
+      - port: management
+        scheme: http
+        path: /actuator/prometheus
+        interval: 30s
+        scrapeTimeout: 10s
+  sse-stream-service:
+    enabled: true
+    service:
+      identifier: sse-stream-service
+    endpoints:
+      - port: management
+        scheme: http
+        path: /actuator/prometheus
+        interval: 30s
+        scrapeTimeout: 10s
+  aiplayer:
+    enabled: true
+    service:
+      identifier: aiplayer
+    endpoints:
+      - port: management
+        scheme: http
+        path: /actuator/prometheus
+        interval: 30s
+        scrapeTimeout: 10s
+  cdc-publisher-service:
+    enabled: true
+    service:
+      identifier: cdc-publisher-service
+    endpoints:
+      - port: management
+        scheme: http
+        path: /actuator/prometheus
+        interval: 30s
+        scrapeTimeout: 10s
+  gameengine:
+    enabled: true
+    service:
+      identifier: gameengine
+    endpoints:
+      - port: management
+        scheme: http
+        path: /actuator/prometheus
+        interval: 30s
         scrapeTimeout: 10s

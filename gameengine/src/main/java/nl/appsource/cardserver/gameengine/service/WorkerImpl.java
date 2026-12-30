@@ -76,10 +76,7 @@ public class WorkerImpl implements Worker {
 
         if (environment.acceptsProfiles(Profiles.of("production", "development"))) {
             gameRepository.findUnfinishedGames()
-                .flatMap(gameRepository::findById)
-                .map(game -> new GameEngineRwImpl(null, game, noOpMessenger))
-                .flatMap(GameEngineRwImpl::rotateTrump)
-                .flatMap(gameRepository::save)
+                .flatMap(gameId -> rotateTrumpWithLock(gameId, noOpMessenger))
                 .retryWhen(Retry.backoff(10, Duration.ofSeconds(2))
                     .doBeforeRetry(retrySignal -> log.warn("Retrying initial game rotation: {}", retrySignal.failure().getMessage())))
                 .subscribe(
@@ -87,6 +84,37 @@ public class WorkerImpl implements Worker {
                     error -> log.error("Error during initial game rotation", error)
                 );
         }
+    }
+
+    Mono<Game> rotateTrumpWithLock(final String gameId, final GameEngineRwImpl.UserMessenger messenger) {
+        return gameRepository.lock(gameId, LOCK_DURATION, Game.class)
+            .retryWhen(Retry.backoff(5, Duration.ofMillis(100))
+                .filter(WorkerImpl::isTransientLockError)
+                .doAfterRetry(retrySignal -> log.info("Retrying transient lock error during startup rotation for game {}: {}",
+                    gameId, retrySignal.failure().getMessage())))
+            .flatMap(entry -> {
+                final AtomicBoolean updated = new AtomicBoolean(false);
+                return Mono.usingWhen(
+                    Mono.just(entry),
+                    e -> {
+                        final Game game = e.getKey();
+                        final long cas = e.getValue();
+                        return new GameEngineRwImpl(null, game, messenger)
+                            .rotateTrump()
+                            .flatMap(updatedGame -> gameRepository.updateLocked(updatedGame.getId(), updatedGame, cas)
+                                .doOnSuccess(unused -> updated.set(true))
+                                .thenReturn(updatedGame));
+                    },
+                    e -> updated.get()
+                        ? Mono.empty()
+                        : gameRepository.unLockNoSave(e.getKey().getId(), e.getValue())
+                            .onErrorResume(unlockError -> Mono.empty()),
+                    (e, err) -> gameRepository.unLockNoSave(e.getKey().getId(), e.getValue())
+                        .onErrorResume(unlockError -> Mono.empty()),
+                    e -> gameRepository.unLockNoSave(e.getKey().getId(), e.getValue())
+                        .onErrorResume(unlockError -> Mono.empty())
+                );
+            });
     }
 
     @Override
@@ -216,14 +244,16 @@ public class WorkerImpl implements Worker {
                 log.error("executeSynchronious() failed for game {}", gameEvent.gameId(), throwable);
                 if (gameEvent.userId() != null) {
                     final String message = throwable.getClass().getSimpleName() + ": " + throwable.getMessage();
-                    return publishMessage(gameEvent.userId(), Set.of(gameEvent.userId()), message).then(Mono.<Game>empty());
+                    return publishMessage(gameEvent.userId(), Set.of(gameEvent.userId()), message)
+                        .onErrorResume(msgErr -> Mono.empty())
+                        .then(Mono.error(throwable));
                 }
-                return Mono.empty();
+                return Mono.error(throwable);
             })
             .then();
     }
 
-    private static boolean isTransientLockError(final Throwable throwable) {
+    static boolean isTransientLockError(final Throwable throwable) {
         return throwable instanceof DocumentLockedException
             || throwable instanceof CasMismatchException
             || throwable instanceof AmbiguousTimeoutException

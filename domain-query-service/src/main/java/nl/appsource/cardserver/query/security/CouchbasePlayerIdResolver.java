@@ -1,10 +1,9 @@
 package nl.appsource.cardserver.query.security;
 
-import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.repository.UserLookup;
 import nl.appsource.cardserver.documents.repository.UserRepository;
-import nl.appsource.cardserver.events.RedisStreams;
+import nl.appsource.cardserver.events.RedisUserSubjectCache;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
 import org.springframework.context.annotation.Primary;
@@ -14,14 +13,13 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.Optional;
 
-@Slf4j
 @Primary
 @Component
 public class CouchbasePlayerIdResolver implements PlayerIdResolver {
 
     private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(3);
-    private static final Duration CACHE_TTL = Duration.ofHours(24);
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final UserRepository userRepository;
@@ -39,20 +37,17 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
 
     @Override
     public Mono<String> resolvePlayerId(final Jwt jwt) {
+        final Optional<String> canonicalClaim = claimExtractor.extractCanonicalPlayerId(jwt);
+        if (canonicalClaim.isPresent()) {
+            return Mono.just(canonicalClaim.get());
+        }
         final String fallbackId = claimExtractor.extractPlayerId(jwt);
         final String subject = jwt.getSubject();
         if (subject == null || subject.isBlank()) {
             return Mono.just(fallbackId);
         }
 
-        return redisTemplate.<String, String>opsForHash()
-            .get(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject)
-            .timeout(LOOKUP_TIMEOUT)
-            .filter(id -> !id.isBlank())
-            .onErrorResume(ex -> {
-                log.warn("Failed to read user subject mapping from Redis for subject {}", subject, ex);
-                return Mono.empty();
-            })
+        return RedisUserSubjectCache.findUserId(redisTemplate, subject, LOOKUP_TIMEOUT)
             .switchIfEmpty(Mono.defer(() -> resolveFromCouchbase(jwt, subject, fallbackId)));
     }
 
@@ -65,27 +60,8 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
         )
             .timeout(LOOKUP_TIMEOUT)
             .map(User::getId)
-            .flatMap(userId -> cacheMapping(subject, userId).thenReturn(userId))
+            .flatMap(userId -> RedisUserSubjectCache.cacheMapping(redisTemplate, subject, userId, LOOKUP_TIMEOUT)
+                .thenReturn(userId))
             .defaultIfEmpty(fallbackId);
-    }
-
-    private Mono<Void> cacheMapping(final String subject, final String userId) {
-        if (subject == null || subject.isBlank() || userId == null || userId.isBlank()) {
-            return Mono.empty();
-        }
-        final Mono<Boolean> writeOp = subject.equals(userId)
-            ? redisTemplate.<String, String>opsForHash().putIfAbsent(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject, userId)
-            : redisTemplate.<String, String>opsForHash().put(RedisStreams.USER_SUBJECT_TO_ID_KEY, subject, userId);
-        return writeOp
-            .then(Mono.defer(() -> {
-                final Mono<Boolean> expireMono = redisTemplate.expire(RedisStreams.USER_SUBJECT_TO_ID_KEY, CACHE_TTL);
-                return expireMono == null ? Mono.empty() : expireMono;
-            }))
-            .timeout(LOOKUP_TIMEOUT)
-            .onErrorResume(ex -> {
-                log.warn("Failed to cache user subject mapping in Redis for subject {} -> {}", subject, userId, ex);
-                return Mono.empty();
-            })
-            .then();
     }
 }
