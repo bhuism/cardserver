@@ -81,8 +81,7 @@ class GameCommandServiceSecurityTest {
             "spectator-creator",
             GameEventType.SAY,
             null,
-            true,
-            0L
+            true
         );
 
         StepVerifier.create(service.submitGameEvent("spectator-creator", "game-1", command))

@@ -84,10 +84,6 @@ public class GameEventStreamConsumer {
         return running.get() && subscription != null && !subscription.isDisposed();
     }
 
-    public int getPendingQueueSize() {
-        return worker.getQueueSize();
-    }
-
     private Mono<String> ensureConsumerGroup() {
         return redisTemplate.opsForStream()
             .createGroup(RedisStreams.GAME_EVENTS, ReadOffset.latest(), RedisStreams.GAMEENGINE_GROUP)
@@ -170,26 +166,28 @@ public class GameEventStreamConsumer {
             RedisStreams.GAME_EVENTS,
             mapRecord.getId()
         );
+        final GameEventCommand command;
         try {
-            final GameEventCommand command = commandCodec.fromStreamFields(mapRecord.getValue());
+            command = commandCodec.fromStreamFields(mapRecord.getValue());
             log.info(
-                "Decoded GameEventCommand from record {}: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}",
+                "Decoded GameEventCommand from record {}: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}",
                 mapRecord.getId(),
                 command.uuid(),
                 command.gameId(),
                 command.userId(),
                 command.eventType(),
                 command.card(),
-                command.say(),
-                command.executionTime()
+                command.say()
             );
-            worker.scheduleGameEvent(command, () -> acknowledgeAsync(mapRecord.getId()));
-            return Mono.empty();
         } catch (final RuntimeException ex) {
             log.error("Failed to decode GameEventCommand {}; routing to DLQ", mapRecord.getId(), ex);
             return sendToDlq(mapRecord, ex)
                 .then(acknowledgeRecord(mapRecord.getId()));
         }
+        return worker.executeGameEvent(command)
+            .doOnError(err -> log.error("Error executing GameEventCommand {} from record {}", command.uuid(), mapRecord.getId(), err))
+            .onErrorComplete()
+            .then(acknowledgeRecord(mapRecord.getId()));
     }
 
     private Mono<Void> sendToDlq(final MapRecord<String, String, String> mapRecord, final Throwable error) {
@@ -225,10 +223,6 @@ public class GameEventStreamConsumer {
                 return Mono.empty();
             })
             .then();
-    }
-
-    private void acknowledgeAsync(final RecordId recordId) {
-        acknowledgeRecord(recordId).subscribe();
     }
 
     private static String resolveConsumerName(final String prefix) {

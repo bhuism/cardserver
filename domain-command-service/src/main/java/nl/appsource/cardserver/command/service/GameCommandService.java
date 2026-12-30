@@ -105,14 +105,13 @@ public class GameCommandService {
 
     public Mono<Void> submitGameEvent(final String playerId, final String gameId, final GameEventCommand request) {
         log.info(
-            "Received game event command: gameId={}, playerId={}, eventType={}, card={}, say={}, uuid={}, executionTime={}",
+            "Received game event command: gameId={}, playerId={}, eventType={}, card={}, say={}, uuid={}",
             gameId,
             playerId,
             request.eventType(),
             request.card(),
             request.say(),
-            request.uuid(),
-            request.executionTime()
+            request.uuid()
         );
         return gameRepository.findById(gameId)
             .timeout(DB_TIMEOUT)
@@ -137,8 +136,7 @@ public class GameCommandService {
                     playerId,
                     request.eventType(),
                     request.card(),
-                    request.say(),
-                    request.executionTime()
+                    request.say()
                 );
                 return streamPublisher.publishGameEvent(sanitized).then();
             });

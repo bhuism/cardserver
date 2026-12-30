@@ -74,7 +74,7 @@ class CommandControllersTest {
 
     @Test
     void submitGameEventReturnsAcceptedForAuthorizedPlayerAndForbiddenForIntruder() {
-        final GameEventCommand cmd = new GameEventCommand(UUID.randomUUID(), "game-1", "player-1", GameEventType.PLAY_CARD, Card.Ah, null, 0L);
+        final GameEventCommand cmd = new GameEventCommand(UUID.randomUUID(), "game-1", "player-1", GameEventType.PLAY_CARD, Card.Ah, null);
 
         when(gameCommandService.submitGameEvent(eq("player-1"), eq("game-1"), any(GameEventCommand.class)))
             .thenReturn(Mono.empty());

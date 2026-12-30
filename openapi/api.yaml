@@ -1198,7 +1198,6 @@ components:
         - gameId
         - userId
         - eventType
-        - executionTime
       properties:
         uuid:
           type: string
@@ -1218,9 +1217,6 @@ components:
         say:
           type: boolean
           nullable: true
-        executionTime:
-          type: integer
-          format: int64
 
     UpdatePreferencesRequest:
       type: object

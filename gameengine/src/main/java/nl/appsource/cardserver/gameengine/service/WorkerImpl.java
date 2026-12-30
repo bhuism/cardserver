@@ -4,7 +4,6 @@ import com.couchbase.client.core.error.AmbiguousTimeoutException;
 import com.couchbase.client.core.error.CasMismatchException;
 import com.couchbase.client.core.error.DocumentLockedException;
 import com.couchbase.client.core.error.UnambiguousTimeoutException;
-import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.GameEventCommand;
@@ -35,23 +34,12 @@ import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-
-import static java.lang.Math.max;
-import static java.lang.Runtime.getRuntime;
-import static java.lang.System.currentTimeMillis;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -63,21 +51,12 @@ public class WorkerImpl implements Worker {
     private static final Duration REDIS_TIMEOUT = Duration.ofSeconds(5);
     private static final long DOMAIN_EVENTS_MAX_LEN = 10_000L;
 
-    private record ScheduledCommand(GameEventCommand command, Runnable onComplete) {
-    }
-
     private final GameRepository gameRepository;
     private final UserRepository userRepository;
     private final BoomRepository boomRepository;
     private final Environment environment;
     private final ReactiveStringRedisTemplate redisTemplate;
     private final EventEnvelopeCodec eventEnvelopeCodec;
-
-    private final PriorityQueue<ScheduledCommand> eventQueue =
-        new PriorityQueue<>(Comparator.comparingLong(sc -> sc.command().executionTime()));
-
-    private final ScheduledExecutorService scheduler =
-        Executors.newScheduledThreadPool(max(1, getRuntime().availableProcessors() - 1));
 
     @EventListener(ApplicationReadyEvent.class)
     public void init() {
@@ -108,52 +87,15 @@ public class WorkerImpl implements Worker {
                     error -> log.error("Error during initial game rotation", error)
                 );
         }
-
-        scheduler.scheduleWithFixedDelay(this::processDueEvents, 1000, 100, TimeUnit.MILLISECONDS);
     }
 
-    @PreDestroy
-    public void destroy() {
-        scheduler.shutdown();
-        try {
-            if (!scheduler.awaitTermination(10, TimeUnit.SECONDS)) {
-                scheduler.shutdownNow();
-            }
-        } catch (final InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            scheduler.shutdownNow();
+    @Override
+    public Mono<Void> executeGameEvent(final GameEventCommand gameEvent) {
+        if (gameEvent == null || gameEvent.gameId() == null || gameEvent.eventType() == null) {
+            log.error("Refusing to execute invalid game event: {}", gameEvent);
+            return Mono.empty();
         }
-    }
-
-    private void processDueEvents() {
-        final List<ScheduledCommand> dueEvents = new ArrayList<>();
-        final long now = currentTimeMillis();
-        synchronized (eventQueue) {
-            while (!eventQueue.isEmpty() && eventQueue.peek().command().executionTime() <= now) {
-                dueEvents.add(eventQueue.poll());
-            }
-        }
-        for (final ScheduledCommand scheduled : dueEvents) {
-            final GameEventCommand eventToExecute = scheduled.command();
-            log.info(
-                "Dequeued due GameEventCommand for execution: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}",
-                eventToExecute.uuid(),
-                eventToExecute.gameId(),
-                eventToExecute.userId(),
-                eventToExecute.eventType(),
-                eventToExecute.card(),
-                eventToExecute.say()
-            );
-            executeSynchronious(eventToExecute)
-                .doOnError(t -> log.error("Error executing scheduled event {}", eventToExecute.uuid(), t))
-                .onErrorComplete()
-                .doFinally(signal -> {
-                    if (scheduled.onComplete() != null) {
-                        scheduled.onComplete().run();
-                    }
-                })
-                .subscribe();
-        }
+        return executeSynchronious(gameEvent);
     }
 
     public Mono<Void> executeSynchronious(final GameEventCommand gameEvent) {
@@ -286,43 +228,6 @@ public class WorkerImpl implements Worker {
             || throwable instanceof CasMismatchException
             || throwable instanceof AmbiguousTimeoutException
             || throwable instanceof UnambiguousTimeoutException;
-    }
-
-    @Override
-    public void scheduleGameEvent(final GameEventCommand gameEvent) {
-        scheduleGameEvent(gameEvent, null);
-    }
-
-    @Override
-    public void scheduleGameEvent(final GameEventCommand gameEvent, final Runnable onComplete) {
-        if (gameEvent == null || gameEvent.gameId() == null || gameEvent.eventType() == null) {
-            log.error("Refusing to schedule invalid game event: {}", gameEvent);
-            if (onComplete != null) {
-                onComplete.run();
-            }
-            return;
-        }
-        log.info(
-            "Scheduled GameEventCommand: uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}, delayMs={}",
-            gameEvent.uuid(),
-            gameEvent.gameId(),
-            gameEvent.userId(),
-            gameEvent.eventType(),
-            gameEvent.card(),
-            gameEvent.say(),
-            gameEvent.executionTime(),
-            gameEvent.executionTime() - currentTimeMillis()
-        );
-        synchronized (eventQueue) {
-            eventQueue.add(new ScheduledCommand(gameEvent, onComplete));
-        }
-    }
-
-    @Override
-    public int getQueueSize() {
-        synchronized (eventQueue) {
-            return eventQueue.size();
-        }
     }
 
     public Mono<Game> claimVerzaken(final String userId, final String gameId) {

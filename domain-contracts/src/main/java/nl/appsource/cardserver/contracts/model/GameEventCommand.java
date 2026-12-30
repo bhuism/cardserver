@@ -11,8 +11,7 @@ public record GameEventCommand(
     @NotBlank String userId,
     @NotNull GameEventType eventType,
     Card card,
-    Boolean say,
-    long executionTime
+    Boolean say
 ) {
 
     public GameEventCommand {

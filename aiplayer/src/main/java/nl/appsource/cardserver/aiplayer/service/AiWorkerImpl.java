@@ -23,7 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -77,14 +76,12 @@ public class AiWorkerImpl implements AiWorker {
                 return Optional.empty();
             }
             final boolean bid = new AiPlayer(gameEngine).decideBid(aiPlayerId);
-            final long executionTime = System.currentTimeMillis() + 1000L + ThreadLocalRandom.current().nextLong(1000L);
             log.info(
-                "AI decided bid for game {}: uuid={}, aiPlayerId={}, bid={}, executionTime={}",
+                "AI decided bid for game {}: uuid={}, aiPlayerId={}, bid={}",
                 gameDto.id(),
                 commandId,
                 aiPlayerId,
-                bid,
-                executionTime
+                bid
             );
             return Optional.of(new GameEventCommand(
                 commandId,
@@ -92,8 +89,7 @@ public class AiWorkerImpl implements AiWorker {
                 aiPlayerId,
                 GameEventType.SAY,
                 null,
-                bid,
-                executionTime
+                bid
             ));
         }
 
@@ -105,17 +101,12 @@ public class AiWorkerImpl implements AiWorker {
                 return Optional.empty();
             }
             final Card card = new AiPlayer(gameEngine).calcAiCard(aiPlayerId);
-            final long firstCardExtra = gameEngine.getTurnCount() == 0 ? 2000L : 0L;
-            final long fullTrickExtra = gameEngine.isFullTrick() ? 2000L : 0L;
-            final long executionTime = System.currentTimeMillis() + firstCardExtra + fullTrickExtra + 1000L
-                + ThreadLocalRandom.current().nextLong(1000L);
             log.info(
-                "AI decided card for game {}: uuid={}, aiPlayerId={}, card={}, executionTime={}",
+                "AI decided card for game {}: uuid={}, aiPlayerId={}, card={}",
                 gameDto.id(),
                 commandId,
                 aiPlayerId,
-                card,
-                executionTime
+                card
             );
             return Optional.of(new GameEventCommand(
                 commandId,
@@ -123,8 +114,7 @@ public class AiWorkerImpl implements AiWorker {
                 aiPlayerId,
                 GameEventType.PLAY_CARD,
                 card,
-                null,
-                executionTime
+                null
             ));
         }
 
@@ -157,15 +147,14 @@ public class AiWorkerImpl implements AiWorker {
 
     private Mono<Void> publishCommand(final GameEventCommand command) {
         log.info(
-            "AI sending GameEventCommand to stream '{}': uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}",
+            "AI sending GameEventCommand to stream '{}': uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}",
             RedisStreams.GAME_EVENTS,
             command.uuid(),
             command.gameId(),
             command.userId(),
             command.eventType(),
             command.card(),
-            command.say(),
-            command.executionTime()
+            command.say()
         );
         final Map<String, String> fields = gameEventCommandCodec.toStreamFields(command);
         return redisTemplate.opsForStream()

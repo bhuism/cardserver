@@ -84,14 +84,14 @@ sessionId: session-261218-112831-1oog
 
 ### 4.5 Game Rules Engine (`gameengine`)
 1. Consumes `cardserver:game-events` via Redis Streams consumer group `gameengine-group` using deterministic pod consumer names (`HOSTNAME`), periodic PEL recovery (`XPENDING`/`XCLAIM`), and DLQ routing (`cardserver:game-events:dlq`) for poison pills.
-2. Respects `executionTime` scheduling on `GameEventCommand` (e.g., delayed AI moves), drains all due events per tick, and delays Redis `XACK` until after command execution completes.
+2. Executes incoming `GameEventCommand` entries immediately in a stateless reactive pipeline and acknowledges Redis (`XACK`) only after command execution completes.
 3. Serializes per-game state transitions using Couchbase document locking (releasing locks cleanly on unchanged/filtered pipelines as well as errors/cancellations), enforces Klaverjas rules (`PLAY_CARD`, `SAY`, `CLAIM_ROEM`, `CLAIM_VERZAKEN`, `OPEN_LAST_TRICK`, `CLOSE_LAST_TRICK`), and updates associated `Boom` documents when applicable.
 4. Publishes game/player feedback messages as ephemeral `EntityType.MESSAGE` events to `cardserver:domain-events` with `XADD MAXLEN ~`.
 
 ### 4.6 AI Player (`aiplayer`)
 1. Consumes `cardserver:domain-events` via Redis Streams consumer group `aiplayer-group` using deterministic pod consumer names (`HOSTNAME`), periodic PEL recovery, and DLQ routing (`cardserver:domain-events:aiplayer-dlq`).
 2. Reacts to `EntityType.GAME` `UPSERT` events for active, non-completed games (when `lastTrickOpen == false`) using the pure `game-rules` module (zero Couchbase dependency).
-3. Offloads CPU-bound AI bidding (`SAY`) and card play (`PLAY_CARD`) heuristics onto `Schedulers.parallel()`, derives deterministic command UUIDs with bounded deduplication, and publishes `GameEventCommand` entries with humanized `executionTime` delays to `cardserver:game-events` (`XADD MAXLEN ~`).
+3. Offloads CPU-bound AI bidding (`SAY`) and card play (`PLAY_CARD`) heuristics onto `Schedulers.parallel()`, derives deterministic command UUIDs with bounded deduplication, and publishes `GameEventCommand` entries immediately to `cardserver:game-events` (`XADD MAXLEN ~`). Visual pacing of AI moves is handled on the client side.
 
 ### 4.7 Real-Time SSE Streaming (`sse-stream-service`)
 1. Tails `cardserver:domain-events` via a single shared pod-level multicast `RedisStreamTailer` (`Sinks.many().multicast()`), using bounded per-client catch-up reads only when reconnecting with a `Last-Event-ID`.

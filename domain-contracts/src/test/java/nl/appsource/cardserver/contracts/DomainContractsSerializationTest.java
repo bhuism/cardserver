@@ -108,8 +108,7 @@ class DomainContractsSerializationTest {
             "player-1",
             GameEventType.PLAY_CARD,
             Card.Jh,
-            null,
-            1000L
+            null
         );
 
         final String json = jsonMapper.writeValueAsString(cmd);

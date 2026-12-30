@@ -23,9 +23,7 @@ public class GameEngineHealthIndicator implements ReactiveHealthIndicator {
                 return Health.up().withDetail("mode", "inactive").build();
             }
             final Health.Builder builder = consumer.isRunning() ? Health.up() : Health.down();
-            return builder
-                .withDetail("queuedCommands", consumer.getPendingQueueSize())
-                .build();
+            return builder.build();
         });
     }
 }

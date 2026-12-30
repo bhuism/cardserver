@@ -140,8 +140,7 @@ class EventEnvelopeCodecTest {
             "p1",
             GameEventType.SAY,
             null,
-            Boolean.TRUE,
-            500L
+            Boolean.TRUE
         );
         final Map<String, String> fields = commandCodec.toStreamFields(cmd);
         final GameEventCommand restored = commandCodec.fromStreamFields(fields);

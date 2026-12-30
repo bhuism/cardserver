@@ -43,15 +43,14 @@ public class CommandStreamPublisher {
 
     public Mono<RecordId> publishGameEvent(final GameEventCommand command) {
         log.info(
-            "Sending GameEventCommand to stream '{}': uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}, executionTime={}",
+            "Sending GameEventCommand to stream '{}': uuid={}, gameId={}, userId={}, eventType={}, card={}, say={}",
             RedisStreams.GAME_EVENTS,
             command.uuid(),
             command.gameId(),
             command.userId(),
             command.eventType(),
             command.card(),
-            command.say(),
-            command.executionTime()
+            command.say()
         );
         final Map<String, String> fields = gameEventCommandCodec.toStreamFields(command);
         return redisTemplate.opsForStream()

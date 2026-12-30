@@ -45,7 +45,7 @@ class AiPlayerApplicationTests {
 
     @Test
     @SuppressWarnings("unchecked")
-    void publishesDelayedAiSayCommandToGameEventsStream() {
+    void publishesAiSayCommandToGameEventsStream() {
         final ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
         final ReactiveStreamOperations<String, Object, Object> streamOps = mock(ReactiveStreamOperations.class);
         when(redisTemplate.opsForStream()).thenReturn(streamOps);
