@@ -70,8 +70,10 @@ controllers:
             port: 8086
             path: /actuator/health/liveness
             spec:
-              failureThreshold: 30
-              periodSeconds: 10
+              initialDelaySeconds: 10
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 16
           liveness:
             enabled: true
             type: HTTP
@@ -129,8 +131,10 @@ controllers:
             port: 8084
             path: /actuator/health/liveness
             spec:
-              failureThreshold: 30
-              periodSeconds: 10
+              initialDelaySeconds: 15
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 21
           liveness:
             enabled: true
             type: HTTP
@@ -186,8 +190,10 @@ controllers:
             port: 9081
             path: /actuator/health/liveness
             spec:
-              failureThreshold: 30
-              periodSeconds: 10
+              initialDelaySeconds: 15
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 21
           liveness:
             enabled: true
             type: HTTP
@@ -243,8 +249,10 @@ controllers:
             port: 9082
             path: /actuator/health/liveness
             spec:
-              failureThreshold: 30
-              periodSeconds: 10
+              initialDelaySeconds: 15
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 21
           liveness:
             enabled: true
             type: HTTP
@@ -302,8 +310,10 @@ controllers:
             port: 8085
             path: /actuator/health/liveness
             spec:
-              failureThreshold: 30
-              periodSeconds: 10
+              initialDelaySeconds: 15
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 21
           liveness:
             enabled: true
             type: HTTP
@@ -357,8 +367,10 @@ controllers:
             port: 9083
             path: /actuator/health/liveness
             spec:
-              failureThreshold: 30
-              periodSeconds: 10
+              initialDelaySeconds: 10
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 16
           liveness:
             enabled: true
             type: HTTP
