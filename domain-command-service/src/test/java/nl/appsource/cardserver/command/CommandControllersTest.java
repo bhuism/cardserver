@@ -17,6 +17,7 @@ import nl.appsource.cardserver.contracts.model.ScreenOrientation;
 import nl.appsource.cardserver.contracts.model.Theme;
 import nl.appsource.cardserver.contracts.model.UpdatePreferencesRequest;
 import nl.appsource.cardserver.contracts.model.UserDto;
+import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import nl.appsource.cardserver.security.StatelessResourceServerSecurityConfig;
 import nl.appsource.cardserver.webflux.ForbiddenException;
 import nl.appsource.cardserver.webflux.WebFluxCommonConfig;
@@ -188,6 +189,28 @@ class CommandControllersTest {
             .uri("/api/v1/users/other-player/invites/friend-1")
             .exchange()
             .expectStatus().isForbidden();
+    }
+
+    @Test
+    void sendMessageIsServedAtApiV1Messages() {
+        final UserMessageDto message = new UserMessageDto("player-1", Set.of("friend-1"), "Hello");
+        when(userCommandService.sendMessage(eq("player-1"), any(UserMessageDto.class))).thenReturn(Mono.empty());
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .post()
+            .uri("/api/v1/messages")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(message)
+            .exchange()
+            .expectStatus().isAccepted();
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .post()
+            .uri("/api/v1/users/messages")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(message)
+            .exchange()
+            .expectStatus().isNotFound();
     }
 
     @Test

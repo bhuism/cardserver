@@ -531,7 +531,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /api/v1/users/messages:
+  /api/v1/messages:
     post:
       tags:
         - UserCommand
