@@ -33,7 +33,7 @@ class QueryOpenApiSpecTest {
             "/api/v1/booms",
             "/api/v1/booms/{boomId}",
             "/api/v1/users/me",
-            "/api/v1/users/{userId}",
+            "/api/v1/users/user/{userId}",
             "/api/v1/users/me/friends",
             "/api/v1/users/me/invites",
             "/api/v1/resync",
@@ -45,7 +45,7 @@ class QueryOpenApiSpecTest {
         assertThat(paths.get("/api/v1/booms").get("get").get("operationId")).isEqualTo("getBooms");
         assertThat(paths.get("/api/v1/booms/{boomId}").get("get").get("operationId")).isEqualTo("getBoom");
         assertThat(paths.get("/api/v1/users/me").get("get").get("operationId")).isEqualTo("getSelf");
-        assertThat(paths.get("/api/v1/users/{userId}").get("get").get("operationId")).isEqualTo("getUser");
+        assertThat(paths.get("/api/v1/users/user/{userId}").get("get").get("operationId")).isEqualTo("getUser");
         assertThat(paths.get("/api/v1/users/me/friends").get("get").get("operationId")).isEqualTo("getFriends");
         assertThat(paths.get("/api/v1/users/me/invites").get("get").get("operationId")).isEqualTo("getInvites");
         assertThat(paths.get("/api/v1/resync").get("get").get("operationId")).isEqualTo("getResyncSnapshot");

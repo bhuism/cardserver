@@ -177,7 +177,7 @@ class QueryControllersTest {
 
         webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("alice-1")))
             .get()
-            .uri("/api/v1/users/bob-1")
+            .uri("/api/v1/users/user/bob-1")
             .exchange()
             .expectStatus().isOk()
             .expectBody()

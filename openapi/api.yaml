@@ -354,7 +354,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /api/v1/users/{userId}:
+  /api/v1/users/user/{userId}:
     get:
       tags:
         - UserQuery
