@@ -17,7 +17,35 @@ concurrency:
 
 jobs:
 
+  test:
+    name: Test and Code Quality
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5
+        with:
+          distribution: 'corretto'
+          java-version: '25'
+          cache: 'maven'
+
+      - name: Test
+        run: |
+          mvn -B -ntp -T 1C clean test
+
+      - name: Code quality
+        run: |
+          mvn -B -ntp -T 1C compile org.apache.maven.plugins:maven-checkstyle-plugin:check com.github.spotbugs:spotbugs-maven-plugin:check
+
   build:
+    needs: test
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -54,18 +82,9 @@ jobs:
           java-version: '25'
           cache: 'maven'
 
-      - name: Test
-        run: |
-          mvn -B -ntp -T 1C clean test
-
       - name: Build images
         run: |
           mvn -B -ntp -T 1C install spring-boot:build-image -DskipTests -pl "${IMAGE_MODULES// /,}" -am '-Dspring-boot.build-image.imageName=ghcr.io/${{ github.repository }}/${project.artifactId}:${{ github.sha }}-${{ matrix.arch }}'
-
-      - name: Code quality
-        if: matrix.arch == 'amd64'
-        run: |
-          mvn -B -ntp -T 1C org.apache.maven.plugins:maven-checkstyle-plugin:check com.github.spotbugs:spotbugs-maven-plugin:check -pl "${IMAGE_MODULES// /,}" -am
 
       - name: Push
         if: success() && github.event_name != 'pull_request'
