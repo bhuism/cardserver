@@ -96,7 +96,7 @@ public class RedisPlayerIdResolver implements PlayerIdResolver {
             return Mono.empty();
         }
         return queryWebClient.get()
-            .uri("/api/v1/users/me")
+            .uri("/api/v1/users/{userId}", subject)
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.getTokenValue())
             .retrieve()
             .bodyToMono(UserIdResponse.class)

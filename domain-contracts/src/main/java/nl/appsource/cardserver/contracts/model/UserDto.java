@@ -22,7 +22,7 @@ public record UserDto(
     Instant lastLogin,
     Instant created,
     Instant updated
-) {
+) implements UserProfileDto {
 
     public UserDto {
         invites = invites == null ? Set.of() : Set.copyOf(invites);

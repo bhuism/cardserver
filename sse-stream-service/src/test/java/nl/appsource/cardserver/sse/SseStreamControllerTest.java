@@ -402,7 +402,7 @@ class SseStreamControllerTest {
         when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub-miss")).thenReturn(Mono.empty());
 
         final ExchangeFunction exchangeFunction = request -> {
-            assertEquals("http://query-service:8082/api/v1/users/me", request.url().toString());
+            assertEquals("http://query-service:8082/api/v1/users/kc-sub-miss", request.url().toString());
             assertEquals("Bearer my-jwt-token", request.headers().getFirst(HttpHeaders.AUTHORIZATION));
             return Mono.just(ClientResponse.create(HttpStatus.OK)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -470,7 +470,12 @@ class SseStreamControllerTest {
             fixedClock
         );
 
-        StepVerifier.create(controller.getSseSessions())
+        final Jwt adminJwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("YqI3QttWmwRKgyTIX9Idok1admqp")
+            .build();
+
+        StepVerifier.create(controller.getSseSessions(adminJwt))
             .assertNext((final SseSessionDto dto) -> {
                 assertEquals("s-newer", dto.sessionId());
                 assertEquals(nl.appsource.cardserver.contracts.model.SseSessionStatus.ACTIVE, dto.status());
@@ -481,6 +486,15 @@ class SseStreamControllerTest {
                 assertEquals(nl.appsource.cardserver.contracts.model.SseSessionStatus.DISCONNECTED, dto.status());
             })
             .verifyComplete();
+
+        final Jwt nonAdminJwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("regular-player")
+            .build();
+
+        StepVerifier.create(controller.getSseSessions(nonAdminJwt))
+            .expectError(nl.appsource.cardserver.webflux.ForbiddenException.class)
+            .verify();
     }
 
     @Test

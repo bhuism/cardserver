@@ -6,5 +6,5 @@ public record PublicUserDto(
     String displayName,
     String name,
     String photoURL
-) {
+) implements UserProfileDto {
 }

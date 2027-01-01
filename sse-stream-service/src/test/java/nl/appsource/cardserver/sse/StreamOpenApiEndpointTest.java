@@ -87,7 +87,7 @@ class StreamOpenApiEndpointTest {
     }
 
     @Test
-    void getSseSessionsReturnsRedisSessionsForAuthenticatedUser() {
+    void getSseSessionsReturnsRedisSessionsForAdminAndForbidsNonAdmin() {
         final Instant connected = Instant.parse("2026-01-01T12:00:00Z");
         final Instant activity = Instant.parse("2026-01-01T12:01:00Z");
         final Instant expires = Instant.parse("2026-01-01T13:00:00Z");
@@ -105,7 +105,14 @@ class StreamOpenApiEndpointTest {
             )
         ));
 
-        webTestClient.mutateWith(mockJwt())
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .get()
+            .uri("/api/v1/stream/sessions")
+            .exchange()
+            .expectStatus().isForbidden()
+            .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("YqI3QttWmwRKgyTIX9Idok1admqp")))
             .get()
             .uri("/api/v1/stream/sessions")
             .exchange()

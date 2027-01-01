@@ -13,8 +13,7 @@ import nl.appsource.cardserver.events.RedisStreams;
 import nl.appsource.cardserver.query.controller.GameQueryController;
 import nl.appsource.cardserver.query.controller.ResyncController;
 import nl.appsource.cardserver.query.controller.UserQueryController;
-import nl.appsource.cardserver.query.sanitizer.GameVisibilitySanitizer;
-import nl.appsource.cardserver.query.sanitizer.UserVisibilitySanitizer;
+import nl.appsource.cardserver.query.service.UserQueryService;
 import nl.appsource.cardserver.security.StatelessResourceServerSecurityConfig;
 import nl.appsource.cardserver.webflux.WebFluxCommonConfig;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,8 +55,7 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
 @Import({
     StatelessResourceServerSecurityConfig.class,
     WebFluxCommonConfig.class,
-    GameVisibilitySanitizer.class,
-    UserVisibilitySanitizer.class
+    UserQueryService.class
 })
 @ActiveProfiles("citest")
 class QueryControllersTest {
@@ -177,7 +175,7 @@ class QueryControllersTest {
 
         webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("alice-1")))
             .get()
-            .uri("/api/v1/users/user/bob-1")
+            .uri("/api/v1/users/bob-1")
             .exchange()
             .expectStatus().isOk()
             .expectBody()
@@ -188,6 +186,53 @@ class QueryControllersTest {
             .jsonPath("$.subject").doesNotExist()
             .jsonPath("$.providerId").doesNotExist()
             .jsonPath("$.invites").doesNotExist();
+    }
+
+    @Test
+    void getSelfByUserIdReturnsFullProfileAndForbidsOtherUsersPrivateEndpoints() {
+        final User alice = new User();
+        alice.setId("alice-1");
+        alice.setVersion(5L);
+        alice.setDisplayName("Alice");
+        alice.setName("Alice A");
+        alice.setEmail("alice@example.com");
+        alice.setSubject("alice-1");
+        alice.setProviderId("keycloak");
+        alice.setInvites(new ArrayList<>(List.of("bob-1")));
+
+        when(userRepository.findById("alice-1")).thenReturn(Mono.just(alice));
+        when(userRepository.getFriends("alice-1")).thenReturn(Flux.empty());
+        when(userRepository.findIncomingInvites("alice-1")).thenReturn(Flux.empty());
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("alice-1")))
+            .get()
+            .uri("/api/v1/users/alice-1")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.id").isEqualTo("alice-1")
+            .jsonPath("$.email").isEqualTo("alice@example.com")
+            .jsonPath("$.invites[0]").isEqualTo("bob-1");
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("alice-1")))
+            .get()
+            .uri("/api/v1/users/alice-1/friends")
+            .exchange()
+            .expectStatus().isOk();
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("alice-1")))
+            .get()
+            .uri("/api/v1/users/bob-1/friends")
+            .exchange()
+            .expectStatus().isForbidden()
+            .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("alice-1")))
+            .get()
+            .uri("/api/v1/users/bob-1/invites")
+            .exchange()
+            .expectStatus().isForbidden()
+            .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
     }
 
     @Test

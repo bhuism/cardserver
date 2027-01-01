@@ -3,10 +3,12 @@ package nl.appsource.cardserver.sse;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.SseSessionDto;
+import nl.appsource.cardserver.contracts.util.ContractUtils;
 import nl.appsource.cardserver.events.EventEnvelope;
 import nl.appsource.cardserver.events.OperationType;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
+import nl.appsource.cardserver.webflux.ForbiddenException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -203,12 +205,18 @@ public class SseStreamController implements SseStreamApi {
     }
 
     @Override
-    public Flux<SseSessionDto> getSseSessions() {
-        return sessionStore.findAll()
-            .sort(Comparator
-                .comparing((final SseSession session) -> session.status() == SseSessionStatus.ACTIVE ? 0 : 1)
-                .thenComparing(SseSession::lastActivityAt, Comparator.nullsLast(Comparator.reverseOrder())))
-            .map(SseStreamController::toDto);
+    public Flux<SseSessionDto> getSseSessions(final Jwt jwt) {
+        return playerIdResolver.resolveCurrentPlayerId(jwt)
+            .flatMapMany(playerId -> {
+                if (!ContractUtils.isAdmin(playerId)) {
+                    return Flux.error(new ForbiddenException("Admin access required"));
+                }
+                return sessionStore.findAll()
+                    .sort(Comparator
+                        .comparing((final SseSession session) -> session.status() == SseSessionStatus.ACTIVE ? 0 : 1)
+                        .thenComparing(SseSession::lastActivityAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                    .map(SseStreamController::toDto);
+            });
     }
 
     private static SseSessionDto toDto(final SseSession session) {

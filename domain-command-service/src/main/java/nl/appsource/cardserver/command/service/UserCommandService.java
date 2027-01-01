@@ -9,6 +9,7 @@ import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.mapper.UserDocumentMapper;
 import nl.appsource.cardserver.documents.repository.UserLookup;
 import nl.appsource.cardserver.documents.repository.UserRepository;
+import nl.appsource.cardserver.security.CouchbasePlayerIdResolver;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.webflux.BadRequestException;
 import nl.appsource.cardserver.webflux.ConflictException;

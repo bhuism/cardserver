@@ -419,7 +419,7 @@ service:
 # -- Standard Kubernetes Ingress configuration (networking.k8s.io/v1)
 # Routes unique paths to sse-stream-service, domain-command-service, and domain-query-service.
 # Note: standard Ingress routes by host/path only (not HTTP method); shared CQRS paths
-# (/api/v1/games, /api/v1/booms, /api/v1/users/me/invites) fall through to domain-query-service
+# (/api/v1/games, /api/v1/booms, /api/v1/users/{userId}/invites) fall through to domain-query-service
 # unless separate subdomains or Gateway API HTTPRoute are used.
 ingress:
   main:
@@ -440,11 +440,6 @@ ingress:
               port: http
           - path: /api/v1/feedback
             pathType: Prefix
-            service:
-              identifier: domain-command-service
-              port: http
-          - path: /api/v1/users/me/preferences
-            pathType: Exact
             service:
               identifier: domain-command-service
               port: http
@@ -509,7 +504,12 @@ ingress:
             service:
               identifier: domain-command-service
               port: http
-          - path: /api/v1/users/me/invites/[^/]+$
+          - path: /api/v1/users/[^/]+/preferences$
+            pathType: ImplementationSpecific
+            service:
+              identifier: domain-command-service
+              port: http
+          - path: /api/v1/users/[^/]+/invites/[^/]+$
             pathType: ImplementationSpecific
             service:
               identifier: domain-command-service

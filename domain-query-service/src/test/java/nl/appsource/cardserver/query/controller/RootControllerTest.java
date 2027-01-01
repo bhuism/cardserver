@@ -88,27 +88,26 @@ class RootControllerTest {
     }
 
     @Test
-    void getVersionJsonReturnsServiceVersion() {
+    void getVersionJsonReturnsMinimalServiceVersion() {
         webTestClient.get()
             .uri("/version.json")
             .exchange()
             .expectStatus().isOk()
             .expectHeader().value("CardServerVersion", value -> assertThat(value).matches("[0-9a-f]{7,40}"))
             .expectBody()
-            .jsonPath("$.service").isEqualTo("domain-query-service")
-            .jsonPath("$.gitHash").value(value -> assertThat(value.toString()).matches("[0-9a-f]{7,40}"))
             .jsonPath("$.gitShortHash").value(value -> assertThat(value.toString()).matches("[0-9a-f]{7,40}"))
-            .jsonPath("$.gitBranch").isNotEmpty()
-            .jsonPath("$.javaVersion").isNotEmpty()
-            .jsonPath("$.springBootVersion").isNotEmpty()
-            .jsonPath("$.startedAt").isNotEmpty()
-            .jsonPath("$.uptimeSeconds").doesNotExist()
-            .jsonPath("$.timestamp").isNotEmpty()
-            .jsonPath("$.availableProcessors").value(value -> assertThat(Integer.parseInt(value.toString())).isPositive())
-            .jsonPath("$.activeThreads").value(value -> assertThat(Integer.parseInt(value.toString())).isPositive())
-            .jsonPath("$.memoryUsedBytes").value(value -> assertThat(Long.parseLong(value.toString())).isGreaterThanOrEqualTo(0L))
-            .jsonPath("$.memoryTotalBytes").value(value -> assertThat(Long.parseLong(value.toString())).isPositive())
-            .jsonPath("$.memoryMaxBytes").value(value -> assertThat(Long.parseLong(value.toString())).isPositive());
+            .jsonPath("$.service").doesNotExist()
+            .jsonPath("$.gitHash").doesNotExist()
+            .jsonPath("$.gitBranch").doesNotExist()
+            .jsonPath("$.javaVersion").doesNotExist()
+            .jsonPath("$.springBootVersion").doesNotExist()
+            .jsonPath("$.startedAt").doesNotExist()
+            .jsonPath("$.timestamp").doesNotExist()
+            .jsonPath("$.availableProcessors").doesNotExist()
+            .jsonPath("$.activeThreads").doesNotExist()
+            .jsonPath("$.memoryUsedBytes").doesNotExist()
+            .jsonPath("$.memoryTotalBytes").doesNotExist()
+            .jsonPath("$.memoryMaxBytes").doesNotExist();
     }
 
     @Test

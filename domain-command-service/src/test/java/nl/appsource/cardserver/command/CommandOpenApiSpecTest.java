@@ -32,9 +32,9 @@ class CommandOpenApiSpecTest {
             "/api/v1/games/{gameId}/events",
             "/api/v1/booms",
             "/api/v1/booms/{boomId}/play",
-            "/api/v1/users/me/preferences",
-            "/api/v1/users/me/invites",
-            "/api/v1/users/me/invites/{targetUserId}",
+            "/api/v1/users/{userId}/preferences",
+            "/api/v1/users/{userId}/invites",
+            "/api/v1/users/{userId}/invites/{targetUserId}",
             "/api/v1/users/messages",
             "/api/v1/feedback"
         );
@@ -45,9 +45,9 @@ class CommandOpenApiSpecTest {
         assertThat(paths.get("/api/v1/games/{gameId}/events").get("post").get("operationId")).isEqualTo("submitGameEvent");
         assertThat(paths.get("/api/v1/booms").get("post").get("operationId")).isEqualTo("createBoom");
         assertThat(paths.get("/api/v1/booms/{boomId}/play").get("post").get("operationId")).isEqualTo("playBoom");
-        assertThat(paths.get("/api/v1/users/me/preferences").get("put").get("operationId")).isEqualTo("updatePreferences");
-        assertThat(paths.get("/api/v1/users/me/invites").get("post").get("operationId")).isEqualTo("createInvite");
-        assertThat(paths.get("/api/v1/users/me/invites/{targetUserId}").get("delete").get("operationId")).isEqualTo("deleteInvite");
+        assertThat(paths.get("/api/v1/users/{userId}/preferences").get("put").get("operationId")).isEqualTo("updatePreferences");
+        assertThat(paths.get("/api/v1/users/{userId}/invites").get("post").get("operationId")).isEqualTo("createInvite");
+        assertThat(paths.get("/api/v1/users/{userId}/invites/{targetUserId}").get("delete").get("operationId")).isEqualTo("deleteInvite");
         assertThat(paths.get("/api/v1/users/messages").get("post").get("operationId")).isEqualTo("sendMessage");
         assertThat(paths.get("/api/v1/feedback").get("post").get("operationId")).isEqualTo("createFeedback");
 

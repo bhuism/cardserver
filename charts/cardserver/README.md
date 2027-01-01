@@ -60,7 +60,7 @@ The `values.yaml` file exposes configuration options for the suite:
 
 The Cardserver suite uses standard Kubernetes `Ingress` resources (`networking.k8s.io/v1`, `ingress.main`, `ingress.command`, and `ingress.stream`, enabled by default with `className: nginx-external`) to expose HTTP services under `api.klaversjassen.nl`:
 - `/api/v1/stream` (`ingress.stream`, proxy buffering disabled and 3600s read/send timeouts) and `/schema/stream-api.yaml` → `sse-stream-service`
-- `/api/v1/auth`, `/api/v1/feedback`, `/api/v1/users/me/preferences`, `/api/v1/users/messages`, `/schema/command-api.yaml`, plus regex-matched parameterized command paths (`/api/v1/games/{gameId}/events`, `/api/v1/booms/{boomId}/play`, `/api/v1/users/me/invites/{targetUserId}` via `ingress.command` with `nginx.ingress.kubernetes.io/use-regex: "true"`) → `domain-command-service`
+- `/api/v1/auth`, `/api/v1/feedback`, `/api/v1/users/messages`, `/schema/command-api.yaml`, plus regex-matched parameterized command paths (`/api/v1/games/{gameId}/events`, `/api/v1/booms/{boomId}/play`, `/api/v1/users/{userId}/preferences`, `/api/v1/users/{userId}/invites/{targetUserId}` via `ingress.command` with `nginx.ingress.kubernetes.io/use-regex: "true"`) → `domain-command-service`
 - `/api/v1/resync`, `/version.json`, `/schema/query-api.yaml`, and fallback `/` → `domain-query-service`
 
-Note: Standard Kubernetes `Ingress` matches by host and path only (not HTTP method). Shared CQRS paths (`/api/v1/games`, `/api/v1/booms`, `/api/v1/users/me/invites`) fall through to `domain-query-service` unless separate subdomains or Gateway API `HTTPRoute` are used.
+Note: Standard Kubernetes `Ingress` matches by host and path only (not HTTP method). Shared CQRS paths (`/api/v1/games`, `/api/v1/booms`, `/api/v1/users/{userId}/invites`) fall through to `domain-query-service` unless separate subdomains or Gateway API `HTTPRoute` are used.

@@ -3,16 +3,19 @@ package nl.appsource.cardserver.command;
 import nl.appsource.cardserver.command.controller.AuthCommandController;
 import nl.appsource.cardserver.command.controller.BoomCommandController;
 import nl.appsource.cardserver.command.controller.GameCommandController;
+import nl.appsource.cardserver.command.controller.UserCommandController;
 import nl.appsource.cardserver.command.service.BoomCommandService;
 import nl.appsource.cardserver.command.service.GameCommandService;
 import nl.appsource.cardserver.command.service.UserCommandService;
 import nl.appsource.cardserver.contracts.model.AiRisc;
 import nl.appsource.cardserver.contracts.model.Card;
+import nl.appsource.cardserver.contracts.model.CreateInviteRequest;
 import nl.appsource.cardserver.contracts.model.GameEventCommand;
 import nl.appsource.cardserver.contracts.model.GameEventType;
 import nl.appsource.cardserver.contracts.model.GameVariant;
 import nl.appsource.cardserver.contracts.model.ScreenOrientation;
 import nl.appsource.cardserver.contracts.model.Theme;
+import nl.appsource.cardserver.contracts.model.UpdatePreferencesRequest;
 import nl.appsource.cardserver.contracts.model.UserDto;
 import nl.appsource.cardserver.security.StatelessResourceServerSecurityConfig;
 import nl.appsource.cardserver.webflux.ForbiddenException;
@@ -42,7 +45,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
 
-@WebFluxTest(controllers = {GameCommandController.class, BoomCommandController.class, AuthCommandController.class})
+@WebFluxTest(controllers = {GameCommandController.class, BoomCommandController.class, AuthCommandController.class, UserCommandController.class})
 @Import({StatelessResourceServerSecurityConfig.class, WebFluxCommonConfig.class})
 @ActiveProfiles("citest")
 class CommandControllersTest {
@@ -136,6 +139,55 @@ class CommandControllersTest {
             .expectBody()
             .jsonPath("$.id").isEqualTo("player-1")
             .jsonPath("$.displayName").isEqualTo("Alice");
+    }
+
+    @Test
+    void userCommandEndpointsAllowSelfAndForbidOtherUserId() {
+        final Instant now = Instant.parse("2026-01-01T12:00:00Z");
+        final UserDto user = new UserDto(
+            "player-1", 2L, "AliceUpdated", "Alice", "alice@example.com", null, "keycloak", "player-1",
+            true, GameVariant.ROTTERDAMS, ScreenOrientation.AUTO, Theme.DARK, AiRisc.MEDIUM, false,
+            Set.of("friend-1"), now, now, now
+        );
+        final UpdatePreferencesRequest prefsReq = new UpdatePreferencesRequest(
+            "AliceUpdated", true, GameVariant.ROTTERDAMS, ScreenOrientation.AUTO, Theme.DARK, AiRisc.MEDIUM, false
+        );
+        when(userCommandService.updatePreferences(eq("player-1"), any(UpdatePreferencesRequest.class))).thenReturn(Mono.just(user));
+        when(userCommandService.createInvite(eq("player-1"), any(CreateInviteRequest.class))).thenReturn(Mono.just(user));
+        when(userCommandService.deleteInvite("player-1", "friend-1")).thenReturn(Mono.just(user));
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .put()
+            .uri("/api/v1/users/player-1/preferences")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(prefsReq)
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.displayName").isEqualTo("AliceUpdated");
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .put()
+            .uri("/api/v1/users/other-player/preferences")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(prefsReq)
+            .exchange()
+            .expectStatus().isForbidden()
+            .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .post()
+            .uri("/api/v1/users/other-player/invites")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(new CreateInviteRequest("bob"))
+            .exchange()
+            .expectStatus().isForbidden();
+
+        webTestClient.mutateWith(mockJwt().jwt(jwt -> jwt.subject("player-1")))
+            .delete()
+            .uri("/api/v1/users/other-player/invites/friend-1")
+            .exchange()
+            .expectStatus().isForbidden();
     }
 
     @Test

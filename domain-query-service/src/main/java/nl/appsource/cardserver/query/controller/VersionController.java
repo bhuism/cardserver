@@ -4,8 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.query.api.VersionApi;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.boot.info.GitProperties;
 import org.springframework.core.io.ClassPathResource;
@@ -14,10 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
-import java.lang.management.RuntimeMXBean;
-import java.lang.management.ThreadMXBean;
-import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -29,16 +23,14 @@ public class VersionController implements VersionApi {
 
     private static final int SHORT_HASH_LENGTH = 7;
 
-    private final Map<String, String> staticMetadata;
+    private final Map<String, String> versionMetadata;
 
     @Autowired
     public VersionController(
-        @Value("${spring.application.name:domain-query-service}") final String applicationName,
         final ObjectProvider<GitProperties> gitPropertiesProvider,
         final ObjectProvider<BuildProperties> buildPropertiesProvider
     ) {
         this(
-            applicationName,
             gitPropertiesProvider.getIfAvailable(),
             buildPropertiesProvider.getIfAvailable(),
             gitPropertiesProvider.getIfAvailable() == null ? loadClasspathGitProperties() : null
@@ -46,13 +38,11 @@ public class VersionController implements VersionApi {
     }
 
     VersionController(
-        final String applicationName,
         final GitProperties gitProperties,
         final BuildProperties buildProperties,
         final Properties fallbackGitProperties
     ) {
         final Map<String, String> metadata = new LinkedHashMap<>();
-        putIfHasText(metadata, "service", applicationName);
 
         final String buildVersion = buildProperties != null ? buildProperties.getVersion() : null;
         final String gitBuildVersion = resolveGitProperty(gitProperties, fallbackGitProperties, "build.version");
@@ -64,7 +54,6 @@ public class VersionController implements VersionApi {
             resolveGitProperty(gitProperties, fallbackGitProperties, "commit.id.full"),
             resolveGitProperty(gitProperties, fallbackGitProperties, "commit.id.abbrev")
         );
-        putIfHasText(metadata, "gitHash", gitHash);
 
         final String gitShortHash = firstNonBlank(
             gitProperties != null ? gitProperties.getShortCommitId() : null,
@@ -73,56 +62,13 @@ public class VersionController implements VersionApi {
         );
         putIfHasText(metadata, "gitShortHash", gitShortHash);
 
-        putIfHasText(metadata, "gitBranch", firstNonBlank(
-            gitProperties != null ? gitProperties.getBranch() : null,
-            resolveGitProperty(gitProperties, fallbackGitProperties, "branch")
-        ));
-
-        final String commitTime = firstNonBlank(
-            gitProperties != null && gitProperties.getCommitTime() != null ? gitProperties.getCommitTime().toString() : null,
-            resolveGitProperty(gitProperties, fallbackGitProperties, "commit.time")
-        );
-        putIfHasText(metadata, "gitCommitTime", commitTime);
-
-        final String buildTime = firstNonBlank(
-            buildProperties != null && buildProperties.getTime() != null ? buildProperties.getTime().toString() : null,
-            resolveGitProperty(gitProperties, fallbackGitProperties, "build.time")
-        );
-        putIfHasText(metadata, "gitBuildTime", buildTime);
-
-        putIfHasText(metadata, "gitDirty", resolveGitProperty(gitProperties, fallbackGitProperties, "dirty"));
-        putIfHasText(metadata, "gitDescribe", resolveGitProperty(gitProperties, fallbackGitProperties, "commit.id.describe-short"));
-
-        putIfHasText(metadata, "javaVersion", System.getProperty("java.version"));
-        putIfHasText(metadata, "springBootVersion", SpringBootVersion.getVersion());
-
-        this.staticMetadata = Collections.unmodifiableMap(metadata);
+        this.versionMetadata = Collections.unmodifiableMap(metadata);
     }
 
     @Override
     public Mono<Map<String, String>> version() {
         log.info("Getting version information");
-        return Mono.fromSupplier(this::buildVersionMetrics);
-    }
-
-    private Map<String, String> buildVersionMetrics() {
-        final Map<String, String> result = new LinkedHashMap<>(staticMetadata);
-        final Runtime runtime = Runtime.getRuntime();
-        final RuntimeMXBean runtimeMxBean = ManagementFactory.getRuntimeMXBean();
-        final ThreadMXBean threadMxBean = ManagementFactory.getThreadMXBean();
-
-        final long totalMemory = runtime.totalMemory();
-        final long usedMemory = totalMemory - runtime.freeMemory();
-
-        result.put("startedAt", Instant.ofEpochMilli(runtimeMxBean.getStartTime()).toString());
-        result.put("timestamp", Instant.now().toString());
-        result.put("availableProcessors", String.valueOf(runtime.availableProcessors()));
-        result.put("activeThreads", String.valueOf(threadMxBean.getThreadCount()));
-        result.put("memoryUsedBytes", String.valueOf(usedMemory));
-        result.put("memoryTotalBytes", String.valueOf(totalMemory));
-        result.put("memoryMaxBytes", String.valueOf(runtime.maxMemory()));
-
-        return Collections.unmodifiableMap(result);
+        return Mono.just(versionMetadata);
     }
 
     private static Properties loadClasspathGitProperties() {

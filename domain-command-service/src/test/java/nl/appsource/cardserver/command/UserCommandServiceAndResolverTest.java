@@ -1,21 +1,26 @@
 package nl.appsource.cardserver.command;
 
 import nl.appsource.cardserver.command.service.CommandStreamPublisher;
-import nl.appsource.cardserver.command.service.CouchbasePlayerIdResolver;
 import nl.appsource.cardserver.command.service.UserCommandService;
+import nl.appsource.cardserver.contracts.model.UserMessageDto;
 import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.events.RedisStreams;
+import nl.appsource.cardserver.security.CouchbasePlayerIdResolver;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
+import nl.appsource.cardserver.webflux.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.core.ReactiveHashOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -198,5 +203,33 @@ class UserCommandServiceAndResolverTest {
         assertEquals("legacy-doc-id-42", savedCaptor.getValue().getId());
         assertEquals("new-kc-sub", savedCaptor.getValue().getSubject());
         verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-kc-sub", "legacy-doc-id-42");
+    }
+
+    @Test
+    void sendMessagePublishesWithAuthenticatedSenderId() {
+        when(streamPublisher.publishUserMessage(any(UserMessageDto.class))).thenReturn(Mono.just(RecordId.of("1-0")));
+
+        final UserMessageDto msg = new UserMessageDto("spoofed", Set.of("bob-1", "carol-1"), "Hello!");
+
+        StepVerifier.create(userCommandService.sendMessage("alice-1", msg))
+            .verifyComplete();
+
+        verify(userRepository, never()).getFriendIds(any());
+        final ArgumentCaptor<UserMessageDto> captor = ArgumentCaptor.forClass(UserMessageDto.class);
+        verify(streamPublisher).publishUserMessage(captor.capture());
+        assertEquals("alice-1", captor.getValue().senderId());
+        assertEquals(Set.of("bob-1", "carol-1"), captor.getValue().recipients());
+        assertEquals("Hello!", captor.getValue().message());
+    }
+
+    @Test
+    void sendMessageRejectsEmptyRecipientsWithBadRequest() {
+        final UserMessageDto msg = new UserMessageDto("alice-1", Set.of(), "Hi!");
+
+        StepVerifier.create(userCommandService.sendMessage("alice-1", msg))
+            .expectError(BadRequestException.class)
+            .verify();
+
+        verify(streamPublisher, never()).publishUserMessage(any());
     }
 }

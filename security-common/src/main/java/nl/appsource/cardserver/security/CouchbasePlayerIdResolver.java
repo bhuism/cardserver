@@ -1,11 +1,10 @@
-package nl.appsource.cardserver.query.security;
+package nl.appsource.cardserver.security;
 
 import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.repository.UserLookup;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.events.RedisUserSubjectCache;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
-import nl.appsource.cardserver.security.PlayerIdResolver;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -17,6 +16,7 @@ import java.util.Optional;
 
 @Primary
 @Component
+@ConditionalOnBean({ReactiveStringRedisTemplate.class, UserRepository.class})
 public class CouchbasePlayerIdResolver implements PlayerIdResolver {
 
     private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(3);
@@ -51,6 +51,10 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
             .switchIfEmpty(Mono.defer(() -> resolveFromCouchbase(jwt, subject, fallbackId)));
     }
 
+    public Mono<Void> cacheMapping(final String subject, final String userId) {
+        return RedisUserSubjectCache.cacheMapping(redisTemplate, subject, userId, LOOKUP_TIMEOUT);
+    }
+
     private Mono<String> resolveFromCouchbase(final Jwt jwt, final String subject, final String fallbackId) {
         return UserLookup.findCanonicalUser(
             userRepository,
@@ -60,8 +64,7 @@ public class CouchbasePlayerIdResolver implements PlayerIdResolver {
         )
             .timeout(LOOKUP_TIMEOUT)
             .map(User::getId)
-            .flatMap(userId -> RedisUserSubjectCache.cacheMapping(redisTemplate, subject, userId, LOOKUP_TIMEOUT)
-                .thenReturn(userId))
+            .flatMap(userId -> cacheMapping(subject, userId).thenReturn(userId))
             .defaultIfEmpty(fallbackId);
     }
 }

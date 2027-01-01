@@ -1,10 +1,8 @@
-package nl.appsource.cardserver.query;
+package nl.appsource.cardserver.security;
 
 import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.events.RedisStreams;
-import nl.appsource.cardserver.query.security.CouchbasePlayerIdResolver;
-import nl.appsource.cardserver.security.JwtClaimExtractor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveHashOperations;
@@ -37,7 +35,7 @@ class CouchbasePlayerIdResolverTest {
     }
 
     @Test
-    void returnsCachedUserIdOnRedisHit() {
+    void returnsCachedUserIdOnRedisHitWithoutQueryingCouchbase() {
         final Jwt jwt = Jwt.withTokenValue("tok").header("alg", "RS256").subject("kc-sub").build();
         when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub")).thenReturn(Mono.just("cb-user-1"));
 
@@ -50,7 +48,11 @@ class CouchbasePlayerIdResolverTest {
 
     @Test
     void queriesCouchbaseAndCachesOnRedisMiss() {
-        final Jwt jwt = Jwt.withTokenValue("tok").header("alg", "RS256").subject("kc-sub").build();
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("kc-sub")
+            .claim("email", "alice@example.com")
+            .build();
         final User user = new User();
         user.setId("cb-user-2");
         user.setSubject("kc-sub");
@@ -64,5 +66,26 @@ class CouchbasePlayerIdResolverTest {
             .verifyComplete();
 
         verify(hashOps).put(RedisStreams.USER_SUBJECT_TO_ID_KEY, "kc-sub", "cb-user-2");
+    }
+
+    @Test
+    void fallsBackToSubjectWhenUserDoesNotExistYet() {
+        final Jwt jwt = Jwt.withTokenValue("tok")
+            .header("alg", "RS256")
+            .subject("new-sub-3")
+            .claim("email", "new@example.com")
+            .build();
+
+        when(hashOps.get(RedisStreams.USER_SUBJECT_TO_ID_KEY, "new-sub-3")).thenReturn(Mono.empty());
+        when(userRepository.findAllBySubject("new-sub-3")).thenReturn(Flux.empty());
+        when(userRepository.findAllByEmailIgnoreCase("new@example.com")).thenReturn(Flux.empty());
+        when(userRepository.findById("new-sub-3")).thenReturn(Mono.empty());
+
+        StepVerifier.create(resolver.resolvePlayerId(jwt))
+            .expectNext("new-sub-3")
+            .verifyComplete();
+
+        verify(hashOps, never()).put(any(), any(), any());
+        verify(hashOps, never()).putIfAbsent(any(), any(), any());
     }
 }

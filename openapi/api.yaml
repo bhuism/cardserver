@@ -333,36 +333,18 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /api/v1/users/me:
+  /api/v1/users/{userId}:
     get:
       tags:
         - UserQuery
       x-spring-provide-args:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
-      operationId: getSelf
-      summary: Get the authenticated user's full profile
-      description: Served by `domain-query-service`.
-      responses:
-        '200':
-          description: Full profile of the authenticated user
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserDto'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /api/v1/users/user/{userId}:
-    get:
-      tags:
-        - UserQuery
       operationId: getUser
-      summary: Get a user's public profile
+      summary: Get a user profile (full profile for self, public profile for other users)
       description: >
-        Returns only non-PII public fields (`id`, `version`, `displayName`, `name`, `photoURL`).
-        Served by `domain-query-service`.
+        Returns the full `UserDto` profile when `userId` matches the authenticated user,
+        or only non-PII public fields (`PublicUserDto`: `id`, `version`, `displayName`, `name`, `photoURL`)
+        for other users. Served by `domain-query-service`.
       parameters:
         - name: userId
           in: path
@@ -371,25 +353,31 @@ paths:
             type: string
       responses:
         '200':
-          description: Public user profile
+          description: User profile (`UserDto` for self, `PublicUserDto` for other users)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PublicUserDto'
+                $ref: '#/components/schemas/UserProfileDto'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /api/v1/users/me/friends:
+  /api/v1/users/{userId}/friends:
     get:
       tags:
         - UserQuery
       x-spring-provide-args:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getFriends
-      summary: List public profiles of the authenticated user's friends
-      description: Served by `domain-query-service`.
+      summary: List public profiles of the user's accepted friends
+      description: Served by `domain-query-service`. Only accessible by the user themselves.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
       responses:
         '200':
           description: List of friend public profiles
@@ -401,8 +389,10 @@ paths:
                   $ref: '#/components/schemas/PublicUserDto'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
-  /api/v1/users/me/invites:
+  /api/v1/users/{userId}/invites:
     get:
       tags:
         - UserQuery
@@ -410,16 +400,24 @@ paths:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getInvites
       summary: Get incoming, outgoing, and mutual friend invite IDs
-      description: Served by `domain-query-service`.
+      description: Served by `domain-query-service`. Only accessible by the user themselves.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
       responses:
         '200':
-          description: Invite state for the authenticated user
+          description: Invite state for the user
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvitesDto'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     post:
       tags:
         - UserCommand
@@ -427,7 +425,13 @@ paths:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: createInvite
       summary: Send or accept a friend invite by search string
-      description: Served by `domain-command-service`.
+      description: Served by `domain-command-service`. Only accessible by the user themselves.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -445,12 +449,14 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /api/v1/users/me/invites/{targetUserId}:
+  /api/v1/users/{userId}/invites/{targetUserId}:
     delete:
       tags:
         - UserCommand
@@ -458,8 +464,13 @@ paths:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: deleteInvite
       summary: Remove a friend or cancel an invite
-      description: Served by `domain-command-service`.
+      description: Served by `domain-command-service`. Only accessible by the user themselves.
       parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
         - name: targetUserId
           in: path
           required: true
@@ -474,20 +485,28 @@ paths:
                 $ref: '#/components/schemas/UserDto'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
 
-  /api/v1/users/me/preferences:
+  /api/v1/users/{userId}/preferences:
     put:
       tags:
         - UserCommand
       x-spring-provide-args:
         - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: updatePreferences
-      summary: Update the authenticated user's display name and game preferences
-      description: Served by `domain-command-service`.
+      summary: Update the user's display name and game preferences
+      description: Served by `domain-command-service`. Only accessible by the user themselves.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -505,6 +524,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -648,11 +669,13 @@ paths:
     get:
       tags:
         - SseStream
+      x-spring-provide-args:
+        - "@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt"
       operationId: getSseSessions
-      summary: List SSE sessions stored in Redis
+      summary: List SSE sessions stored in Redis (admin only)
       description: >
         Returns all persisted SSE sessions currently stored in Redis (both active and recently
-        disconnected sessions within their TTL). Served by `sse-stream-service`.
+        disconnected sessions within their TTL). Restricted to admin users. Served by `sse-stream-service`.
       responses:
         '200':
           description: List of SSE sessions from Redis
@@ -664,6 +687,8 @@ paths:
                   $ref: '#/components/schemas/SseSessionDto'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /:
     get:
@@ -704,12 +729,12 @@ paths:
       tags:
         - Version
       operationId: version
-      summary: Get service version, git metadata, and runtime metrics
-      description: Public endpoint returning service identity, git commit/build metadata, and JVM runtime metrics. Served by `domain-query-service`.
+      summary: Get minimal service version metadata
+      description: Public endpoint returning minimal build version and short git commit hash. Served by `domain-query-service`.
       security: []
       responses:
         '200':
-          description: Service version, git commit metadata, and JVM runtime metrics
+          description: Minimal service version metadata
           content:
             application/json:
               schema:
@@ -984,6 +1009,11 @@ components:
           type: string
           format: date-time
           nullable: true
+
+    UserProfileDto:
+      oneOf:
+        - $ref: '#/components/schemas/UserDto'
+        - $ref: '#/components/schemas/PublicUserDto'
 
     UserDto:
       type: object
