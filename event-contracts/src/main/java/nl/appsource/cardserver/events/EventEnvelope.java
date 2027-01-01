@@ -3,6 +3,7 @@ package nl.appsource.cardserver.events;
 import nl.appsource.cardserver.contracts.model.OnlineUsersDto;
 import nl.appsource.cardserver.contracts.model.PresenceDto;
 
+import java.util.Objects;
 import java.util.Set;
 
 public record EventEnvelope<T>(
@@ -13,6 +14,10 @@ public record EventEnvelope<T>(
     long version,
     T payload
 ) {
+
+    public EventEnvelope {
+        Objects.requireNonNull(operation, "operation must not be null");
+    }
 
     public EventEnvelope<T> withEventId(final String newEventId) {
         return new EventEnvelope<>(newEventId, entityType, entityId, operation, version, payload);

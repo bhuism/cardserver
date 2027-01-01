@@ -86,6 +86,9 @@ class SseEventFilterAndSanitizerTest {
         final Optional<EventEnvelope<?>> resync = sanitizer.filterAndSanitize(EventEnvelope.resync("5-0", "evicted"), "anyone");
         assertTrue(resync.isPresent());
         assertEquals(OperationType.RESYNC, resync.get().operation());
+
+        final EventEnvelope<Void> deleteWithoutEntityType = new EventEnvelope<>("5-1", null, "unknown", OperationType.DELETE, 0L, null);
+        assertTrue(sanitizer.filterAndSanitize(deleteWithoutEntityType, "anyone").isEmpty());
     }
 
     @Test

@@ -21,8 +21,11 @@ public class SseEventFilterAndSanitizer {
         if (envelope == null) {
             return Optional.empty();
         }
-        if (envelope.operation() == OperationType.RESYNC || envelope.operation() == OperationType.DELETE) {
+        if (envelope.operation() == OperationType.RESYNC) {
             return Optional.of(envelope);
+        }
+        if (envelope.operation() == OperationType.DELETE) {
+            return envelope.entityType() == null ? Optional.empty() : Optional.of(envelope);
         }
         if (envelope.entityType() == null || envelope.payload() == null) {
             return Optional.empty();

@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.contracts.model.SseSessionDto;
 import nl.appsource.cardserver.contracts.util.ContractUtils;
 import nl.appsource.cardserver.events.EventEnvelope;
-import nl.appsource.cardserver.events.OperationType;
+import nl.appsource.cardserver.events.SseEvent;
 import nl.appsource.cardserver.security.JwtClaimExtractor;
 import nl.appsource.cardserver.security.PlayerIdResolver;
 import nl.appsource.cardserver.webflux.ForbiddenException;
@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -189,18 +188,11 @@ public class SseStreamController implements SseStreamApi {
     }
 
     private ServerSentEvent<EventEnvelope<?>> toSse(final EventEnvelope<?> envelope) {
-        final String eventName;
-        if (envelope.operation() == OperationType.RESYNC) {
-            eventName = "resync";
-        } else if (envelope.operation() == OperationType.HEARTBEAT) {
-            eventName = "heartbeat";
-        } else {
-            eventName = envelope.entityType() == null ? "event" : envelope.entityType().name().toLowerCase(Locale.ROOT);
-        }
+        final SseEvent<?> sseEvent = SseEvent.fromEnvelope(envelope);
         return ServerSentEvent.<EventEnvelope<?>>builder()
-            .id(envelope.eventId())
-            .event(eventName)
-            .data(envelope)
+            .id(sseEvent.id())
+            .event(sseEvent.event().getValue())
+            .data(sseEvent.data())
             .build();
     }
 

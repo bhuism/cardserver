@@ -74,6 +74,8 @@ class StreamOpenApiEndpointTest {
                 assertThat(body).contains("operationId: streamEvents");
                 assertThat(body).contains("operationId: getSseSessions");
                 assertThat(body).contains("X-SSE-Session-Id");
+                assertThat(body).contains("SseEvent:");
+                assertThat(body).contains("SseEventType:");
                 assertThat(body).doesNotContain("operationId: createGame");
             });
     }

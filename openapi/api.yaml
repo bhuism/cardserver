@@ -650,7 +650,7 @@ paths:
             type: string
       responses:
         '200':
-          description: Server-Sent Events stream of `EventEnvelope` records
+          description: Server-Sent Events stream of `SseEvent` frames
           headers:
             X-SSE-Session-Id:
               description: Persisted Redis SSE session identifier for this connection
@@ -661,7 +661,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/EventEnvelope'
+                  $ref: '#/components/schemas/SseEvent'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -883,6 +883,19 @@ components:
         - DELETE
         - RESYNC
         - HEARTBEAT
+
+    SseEventType:
+      type: string
+      description: Server-Sent Event `event:` field name emitted on `/api/v1/stream/events`
+      enum:
+        - game
+        - boom
+        - user
+        - message
+        - presence
+        - online_users
+        - resync
+        - heartbeat
 
     GameDto:
       type: object
@@ -1294,6 +1307,25 @@ components:
           type: string
           minLength: 1
 
+    SseEvent:
+      type: object
+      description: >
+        Contract for a single Server-Sent Event frame emitted by `/api/v1/stream/events`.
+        On the wire (`text/event-stream`), `id` maps to the SSE `id:` field, `event` maps
+        to the SSE `event:` field, and `data` is serialized as the JSON SSE `data:` field.
+      required:
+        - event
+        - data
+      properties:
+        id:
+          type: string
+          nullable: true
+          description: SSE `id:` field (Redis Stream entry ID; use as `Last-Event-ID` on reconnect; omitted/null for `heartbeat` and initial `online_users`)
+        event:
+          $ref: '#/components/schemas/SseEventType'
+        data:
+          $ref: '#/components/schemas/EventEnvelope'
+
     EventEnvelope:
       type: object
       required:
@@ -1303,7 +1335,7 @@ components:
         eventId:
           type: string
           nullable: true
-          description: Redis Stream entry ID (use as Last-Event-ID on reconnect; null for HEARTBEAT events)
+          description: Redis Stream entry ID (use as Last-Event-ID on reconnect; null for HEARTBEAT and initial ONLINE_USERS events)
         entityType:
           $ref: '#/components/schemas/EntityType'
           nullable: true

@@ -22,7 +22,7 @@ sessionId: session-261218-112831-1oog
 | --- | --- | --- |
 | `domain-contracts` | Pure domain DTOs, enums, `GameState`, request/response models, ID utilities, and canonical `GameVisibilitySanitizer` | Jackson annotations, Jakarta Validation only — **zero** Spring, Couchbase, or Security dependencies |
 | `game-rules` | Pure Klaverjas domain rules engine (`GameEngine`, `GameEngineImpl`) operating on `GameState` / `GameDto` | `domain-contracts` only — **zero** Spring, Couchbase, or Redis dependencies |
-| `event-contracts` | `EventEnvelope<T>`, `EntityType`, `OperationType`, stream & DLQ constants (`RedisStreams`), and JSON/map codecs | `domain-contracts`, Jackson only — **zero** Spring or Redis dependencies |
+| `event-contracts` | `EventEnvelope<T>`, `EntityType`, `OperationType`, `SseEvent<T>`, `SseEventType`, stream & DLQ constants (`RedisStreams`), and JSON/map codecs | `domain-contracts`, Jackson only — **zero** Spring or Redis dependencies |
 | `couchbase-documents` | Reactive Couchbase entities (`Game`, `Boom`, `User`, `Feedback`), repositories, and mappers | `domain-contracts`, Spring Data Couchbase (no Spring Security) |
 | `security-common` | Shared stateless Keycloak OAuth2/OIDC JWT resource server config, role mapping, claim extraction, and authorization predicates | Spring Security WebFlux, OAuth2 Resource Server |
 | `webflux-common` | Shared RFC 7807 `ProblemDetail` exception handler, `CardServerVersion` Git hash response header filter, and `/schema/{name}` OpenAPI endpoint | Spring WebFlux, Jackson |

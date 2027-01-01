@@ -90,11 +90,11 @@
                             <generateApiDocumentation>false</generateApiDocumentation>
                             <generateSupportingFiles>false</generateSupportingFiles>
                             <importMappings>
-                                <importMapping>EventEnvelope=nl.appsource.cardserver.events.EventEnvelope</importMapping>
+                                <importMapping>SseEvent=nl.appsource.cardserver.events.EventEnvelope</importMapping>
                                 <importMapping>ProblemDetail=org.springframework.http.ProblemDetail</importMapping>
                             </importMappings>
                             <typeMappings>
-                                <typeMapping>EventEnvelope=org.springframework.http.codec.ServerSentEvent&lt;nl.appsource.cardserver.events.EventEnvelope&lt;?&gt;&gt;</typeMapping>
+                                <typeMapping>SseEvent=org.springframework.http.codec.ServerSentEvent&lt;nl.appsource.cardserver.events.EventEnvelope&lt;?&gt;&gt;</typeMapping>
                             </typeMappings>
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
