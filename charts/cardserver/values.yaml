@@ -416,97 +416,14 @@ service:
       management:
         port: 8085
 
-# -- Kubernetes Gateway API HTTPRoute with HTTP method matching for shared CQRS paths
-# Routes POST/PUT/PATCH/DELETE on shared paths (/api/v1/games, /api/v1/booms, /api/v1/users/me/invites)
-# to domain-command-service and GET to domain-query-service.
-route:
-  main:
-    enabled: true
-    kind: HTTPRoute
-    parentRefs:
-      - name: external
-        namespace: gateway-system
-        sectionName: https
-    hostnames:
-      - api.klaversjassen.nl
-    rules:
-      # SSE streaming service
-      - matches:
-          - path:
-              type: PathPrefix
-              value: /api/v1/stream
-          - path:
-              type: Exact
-              value: /schema/stream-api.yaml
-        backendRefs:
-          - identifier: sse-stream-service
-            port: http
-      # Command-only endpoints + write methods on shared CQRS paths
-      - matches:
-          - path:
-              type: PathPrefix
-              value: /api/v1/auth
-          - path:
-              type: PathPrefix
-              value: /api/v1/feedback
-          - path:
-              type: Exact
-              value: /api/v1/users/me/preferences
-          - path:
-              type: PathPrefix
-              value: /api/v1/users/messages
-          - path:
-              type: Exact
-              value: /schema/command-api.yaml
-          - path:
-              type: PathPrefix
-              value: /api/v1/games
-            method: POST
-          - path:
-              type: PathPrefix
-              value: /api/v1/games
-            method: PUT
-          - path:
-              type: PathPrefix
-              value: /api/v1/games
-            method: DELETE
-          - path:
-              type: PathPrefix
-              value: /api/v1/booms
-            method: POST
-          - path:
-              type: PathPrefix
-              value: /api/v1/booms
-            method: PUT
-          - path:
-              type: PathPrefix
-              value: /api/v1/booms
-            method: DELETE
-          - path:
-              type: PathPrefix
-              value: /api/v1/users/me/invites
-            method: POST
-          - path:
-              type: PathPrefix
-              value: /api/v1/users/me/invites
-            method: DELETE
-        backendRefs:
-          - identifier: domain-command-service
-            port: http
-      # Query endpoints + default fallback -> domain-query-service
-      - matches:
-          - path:
-              type: PathPrefix
-              value: /
-        backendRefs:
-          - identifier: domain-query-service
-            port: http
-
-# -- Legacy Kubernetes Ingress configuration (networking.k8s.io/v1)
-# Disabled by default in favor of Gateway API HTTPRoute above; re-enable if using nginx-ingress.
+# -- Standard Kubernetes Ingress configuration (networking.k8s.io/v1)
+# Routes unique paths to sse-stream-service, domain-command-service, and domain-query-service.
+# Note: standard Ingress routes by host/path only (not HTTP method); shared CQRS paths
+# (/api/v1/games, /api/v1/booms, /api/v1/users/me/invites) fall through to domain-query-service
+# unless separate subdomains or Gateway API HTTPRoute are used.
 ingress:
   main:
-    enabled: false
+    enabled: true
     className: nginx-external
     annotations:
       cert-manager.io/cluster-issuer: letsencrypt-production
@@ -574,7 +491,7 @@ ingress:
         hosts:
           - api.klaversjassen.nl
   command:
-    enabled: false
+    enabled: true
     className: nginx-external
     annotations:
       nginx.ingress.kubernetes.io/use-regex: "true"
@@ -602,7 +519,7 @@ ingress:
         hosts:
           - api.klaversjassen.nl
   stream:
-    enabled: false
+    enabled: true
     className: nginx-external
     annotations:
       nginx.ingress.kubernetes.io/proxy-buffering: "off"
