@@ -4,19 +4,13 @@ import nl.appsource.cardserver.documents.entity.User;
 import nl.appsource.cardserver.documents.repository.UserLookup;
 import nl.appsource.cardserver.documents.repository.UserRepository;
 import nl.appsource.cardserver.events.RedisUserSubjectCache;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.Optional;
 
-@Primary
-@Component
-@ConditionalOnBean({ReactiveStringRedisTemplate.class, UserRepository.class})
 public class CouchbasePlayerIdResolver implements PlayerIdResolver {
 
     private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(3);

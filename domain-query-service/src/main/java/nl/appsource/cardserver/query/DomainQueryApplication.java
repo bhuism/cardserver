@@ -2,7 +2,6 @@ package nl.appsource.cardserver.query;
 
 import lombok.extern.slf4j.Slf4j;
 import nl.appsource.cardserver.documents.config.CouchbaseDocumentsConfig;
-import nl.appsource.cardserver.security.CouchbasePlayerIdResolver;
 import nl.appsource.cardserver.security.StatelessResourceServerSecurityConfig;
 import nl.appsource.cardserver.webflux.WebFluxCommonConfig;
 import org.springframework.boot.SpringApplication;
@@ -17,8 +16,7 @@ import org.springframework.context.event.EventListener;
 @Import({
     StatelessResourceServerSecurityConfig.class,
     WebFluxCommonConfig.class,
-    CouchbaseDocumentsConfig.class,
-    CouchbasePlayerIdResolver.class
+    CouchbaseDocumentsConfig.class
 })
 public class DomainQueryApplication {
 
