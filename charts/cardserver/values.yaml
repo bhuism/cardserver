@@ -89,8 +89,8 @@ controllers:
             cpu: 100m
             memory: 256Mi
           limits:
-            cpu: 500m
-            memory: 512Mi
+            cpu: 2000m
+            memory: 1Gi
 
   cdc-publisher-service:
     enabled: true
@@ -150,8 +150,8 @@ controllers:
             cpu: 100m
             memory: 256Mi
           limits:
-            cpu: 500m
-            memory: 768Mi
+            cpu: 2000m
+            memory: 1536Mi
 
   domain-command-service:
     enabled: true
@@ -209,8 +209,8 @@ controllers:
             cpu: 100m
             memory: 256Mi
           limits:
-            cpu: 500m
-            memory: 512Mi
+            cpu: 2000m
+            memory: 1Gi
 
   domain-query-service:
     enabled: true
@@ -268,8 +268,8 @@ controllers:
             cpu: 100m
             memory: 256Mi
           limits:
-            cpu: 500m
-            memory: 512Mi
+            cpu: 2000m
+            memory: 1Gi
 
   gameengine:
     enabled: true
@@ -329,8 +329,8 @@ controllers:
             cpu: 100m
             memory: 256Mi
           limits:
-            cpu: 500m
-            memory: 768Mi
+            cpu: 2000m
+            memory: 1536Mi
 
   sse-stream-service:
     enabled: true
@@ -386,8 +386,8 @@ controllers:
             cpu: 100m
             memory: 256Mi
           limits:
-            cpu: 500m
-            memory: 768Mi
+            cpu: 2000m
+            memory: 1536Mi
 
 # -- Service definitions for all microservices (HTTP APIs and management/Prometheus scrape endpoints)
 service:
